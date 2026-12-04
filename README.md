@@ -35,8 +35,8 @@
 1. **Safe Setup (`init` / `add` / `remove` / `doctor`):** Installs either the full kit, a minimal starter pack (`--minimal`), or individual cherry-picked skills (`shadcn`-style) while recording every managed file's SHA-256 hash in `.agents/.orch-kit-manifest.json`. Custom user `sk-*` skills, existing `.claude/skills/*` entries, and `.agents/local-overrides/` are always preserved, and interrupted updates recover cleanly via `.agents/.orch-kit-tx/`.
 2. **Triage & Requirement Lock (`sk-pm` + `todo lock`):** `sk-pm` classifies work into **Track 0 (`light`)**, **Track 1 (`standard`)**, or **Track 2 (`deep`)**. Multi-item work locks `[1..N]` requirement IDs, `acceptance` criteria, `scope_paths`, `Non-Goal:` items, and `Forbidden:` paths into `.agents/.todo-lock.json` before coding starts.
 3. **Behavior-First Build & Test (`sk-qa` -> `sk-dev`):** `sk-qa` turns locked acceptance criteria into failing contract tests (Red) plus rollback rehearsals for stateful changes; `sk-dev` implements cleanly within `scope_paths` until tests turn Green.
-4. **Isolated Verification (`verify-env` + `gate --isolated` + `gate --diff-scope`):** Read-only agents (`sk-verifier`, `sk-security`) review source inside an OS-enforced read-only copy (`chmod 0444/0555`), while builds and tests execute in a separate writable directory (skipping heavy caches like `target/`, `.next/`, `.venv/`). Meanwhile, `gate --todo --lock` and `gate --diff-scope --lock` mechanically catch omitted IDs, blocked items, missing evidence, and forbidden file edits.
-5. **Signed Merge Gate (`--evidence` + `--verify-evidence`):** Required check IDs and optional `pinnedCommands` are enforced from an out-of-branch `--policy` file, emitting commit-linked evidence JSON optionally signed with **HMAC-SHA256** (`--sign-key-env`) for CI merge gates (`--verify-evidence --commit <sha> --require-signature`).
+4. **Isolated Verification (`verify-env` + `gate --isolated` + `gate --diff-scope`):** Read-only agents (`sk-verifier`, `sk-security`) review source in a separate read-only copy (`chmod 0444/0555` on non-root Linux/macOS; see [Security & Isolation Boundaries](#security--isolation-boundaries) for Windows/root limits), while builds and tests execute in a separate writable copy (skipping heavy caches like `target/`, `.next/`, `.venv/`). Meanwhile, `gate --todo --lock` and `gate --diff-scope --lock` mechanically catch omitted IDs, blocked items, missing evidence, and out-of-scope edits across both committed and uncommitted changes.
+5. **Signed Merge Gate (`--evidence` + `--verify-evidence`):** Required check IDs and optional `pinnedCommands` are enforced from an out-of-branch `--policy` file, emitting commit-linked evidence JSON optionally signed with **HMAC-SHA256** (`--sign-key-env`) for CI merge gates (`--verify-evidence --commit <sha> --require-signature`) run by a trusted/pinned verifier.
 
 ---
 
@@ -99,6 +99,17 @@ orch-kit/
 ├── docs/images/                     # Architecture & skill diagrams
 └── tests/                           # 44 zero-dependency regression tests (`npm test`)
 ```
+
+### security & isolation boundaries
+
+`orch-kit` is transparent about what the CLI enforces versus what requires host/CI enforcement:
+
+| Mechanism | What the CLI enforces | Boundary & Required Host Control |
+| :--- | :--- | :--- |
+| **Isolated Build Copy (`gate --isolated` / `--workdir`)** | Copies source (skipping heavy caches `target/`, `.next/`, `.venv/`, etc.) into a fresh temp dir or verified empty `--workdir`. Never deletes non-empty user directories or source ancestors. | By default symlinks `node_modules` for speed (pass `--no-symlink-node-modules` to avoid linking back to source). This isolates build artifacts, not malicious processes—use containers for untrusted code. |
+| **Read-Only Review Copy (`verify-env prepare-ro` / `run-ro`)** | Copies source without `node_modules` links, marks with `.orch-kit-ro-view`, and applies POSIX `chmod 0444/0555`. `verify-env cleanup` refuses directories without that marker. | Best-effort POSIX write protection for non-root Linux/macOS users. Does **not** block UID 0 (root), Windows directory writes, or network access. Use container `:ro` bind mounts or OS sandboxes for hard enforcement. |
+| **Signed Merge Evidence (`--sign-key-env` + `--require-signature`)** | Verifies commit SHA, required check IDs, `pinnedCommands`, and constant-time HMAC-SHA256 signature. Never fabricates a fallback key when the env var is absent. | Trustworthy for merge approval **only** when the signing secret stays outside the PR/agent boundary, the verifier runs from a pinned package or protected base branch (as in `.github/workflows/ci.yml`), and GitHub branch Rulesets / Code Owners are enabled. |
+| **Change Scope (`gate --diff-scope`)** | Explicit CI mode (`--base-ref` + `--head-ref`) checks exact commit range `base...head`; local mode unions committed branch changes + uncommitted working-tree changes for consistent verdicts before and after commit. | Requires a git repository unless explicit `--changed-files` are provided. |
 
 ---
 

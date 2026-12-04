@@ -493,3 +493,107 @@ test("todo pr-table generates verified Markdown reconciliation table and observe
   assert.equal(failRes.status, 1);
   assert.deepEqual(parseJsonStdout(failRes).missing_ids, ["2"]);
 });
+
+
+test("gate --diff-scope gives consistent verdicts across committed and uncommitted edits in git", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const gitCheck = spawnSync("git", ["--version"], { encoding: "utf8" });
+  if (gitCheck.status !== 0) {
+    t.skip("git CLI unavailable in current sandbox environment");
+    return;
+  }
+
+  const repoDir = makeTempDir("orch-git-scope-");
+  t.after(() => fs.rmSync(repoDir, { recursive: true, force: true }));
+
+  const git = (args) => {
+    const r = spawnSync("git", args, {
+      cwd: repoDir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  };
+
+  git(["init", "-b", "main"]);
+  fs.mkdirSync(path.join(repoDir, "src"), { recursive: true });
+  fs.writeFileSync(path.join(repoDir, "src/base.js"), "export const a = 1;\n");
+  git(["add", "."]);
+  git(["commit", "-m", "init"]);
+
+  // Branch off main
+  git(["checkout", "-b", "feat/scope-consistency"]);
+
+  // Lock scope strictly to src/allowed.js
+  const specPath = path.join(repoDir, "spec.md");
+  fs.writeFileSync(specPath, "- [ ] [1] Edit allowed | acceptance: ok | scope: src/allowed.js\n");
+  const lockPath = path.join(repoDir, "lock.json");
+  assert.equal(runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status, 0);
+  // Keep spec/lock untracked outside repo so they don't pollute git status
+  const extDir = makeTempDir("orch-git-scope-ext-");
+  t.after(() => fs.rmSync(extDir, { recursive: true, force: true }));
+  const extLock = path.join(extDir, "lock.json");
+  fs.renameSync(lockPath, extLock);
+  fs.unlinkSync(specPath);
+
+  // 1. Commit an allowed file AND leave an out-of-scope file uncommitted
+  fs.writeFileSync(path.join(repoDir, "src/allowed.js"), "export const ok = true;\n");
+  git(["add", "src/allowed.js"]);
+  git(["commit", "-m", "edit allowed"]);
+  fs.writeFileSync(path.join(repoDir, "src/uncommitted-oos.js"), "oops\n");
+
+  // With --base-ref main (no --head-ref), MUST catch BOTH committed + uncommitted files!
+  const beforeCommitRes = runCli([
+    "gate",
+    repoDir,
+    "--diff-scope",
+    "--lock",
+    extLock,
+    "--base-ref",
+    "main",
+    "--json",
+  ]);
+  assert.equal(beforeCommitRes.status, 1);
+  const beforePayload = parseJsonStdout(beforeCommitRes);
+  assert.equal(beforePayload.diff_mode, "base+worktree");
+  assert.deepEqual(beforePayload.changed_files, ["src/allowed.js", "src/uncommitted-oos.js"]);
+  assert.deepEqual(beforePayload.out_of_scope_files, ["src/uncommitted-oos.js"]);
+
+  // 2. Explicit CI commit range (--base-ref main --head-ref HEAD) checks ONLY committed diff (passes!)
+  const ciRangeRes = runCli([
+    "gate",
+    repoDir,
+    "--diff-scope",
+    "--lock",
+    extLock,
+    "--base-ref",
+    "main",
+    "--head-ref",
+    "HEAD",
+    "--json",
+  ]);
+  assert.equal(ciRangeRes.status, 0, ciRangeRes.stderr);
+  assert.equal(parseJsonStdout(ciRangeRes).diff_mode, "commit-range");
+
+  // 3. Now commit the out-of-scope file so working tree is 100% clean, and run WITHOUT --base-ref
+  git(["add", "src/uncommitted-oos.js"]);
+  git(["commit", "-m", "commit oos"]);
+  const afterCommitRes = runCli([
+    "gate",
+    repoDir,
+    "--diff-scope",
+    "--lock",
+    extLock,
+    "--json",
+  ]);
+  assert.equal(afterCommitRes.status, 1);
+  const afterPayload = parseJsonStdout(afterCommitRes);
+  assert.equal(afterPayload.diff_mode, "auto-base+worktree");
+  assert.deepEqual(afterPayload.out_of_scope_files, ["src/uncommitted-oos.js"]);
+});

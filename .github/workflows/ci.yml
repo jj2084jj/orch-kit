@@ -38,49 +38,75 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
-      - name: Resolve base-branch gate policy (out-of-branch trust boundary)
-        id: policy
+      - name: Resolve base-branch policy and trusted verifier (out-of-branch trust boundary)
+        id: trust
         shell: bash
         run: |
-          POLICY_PATH="${RUNNER_TEMP:-/tmp}/orch-kit-gate-policy.json"
+          BASE_TMP="${RUNNER_TEMP:-/tmp}"
+          if command -v cygpath >/dev/null 2>&1; then
+            BASE_TMP="$(cygpath -u "$BASE_TMP")"
+          fi
+          TMP_BASE="$BASE_TMP/orch-kit-trusted-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMP_BASE/verifier"
+          POLICY_PATH="$TMP_BASE/gate-policy.json"
+
           if [ "${{ github.event_name }}" = "pull_request" ] && git cat-file -e "origin/${{ github.base_ref }}:.orch-kit/gate-policy.json" 2>/dev/null; then
             git show "origin/${{ github.base_ref }}:.orch-kit/gate-policy.json" > "$POLICY_PATH"
-            echo "policy_path=$POLICY_PATH" >> "$GITHUB_OUTPUT"
-            echo "base_ref=origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
+            git archive "origin/${{ github.base_ref }}" bin lib package.json | tar -x -C "$TMP_BASE/verifier"
+            VERIFIER_CLI="$TMP_BASE/verifier/bin/cli.mjs"
+            BASE_REF="origin/${{ github.base_ref }}"
           else
             cp .orch-kit/gate-policy.json "$POLICY_PATH"
-            echo "policy_path=$POLICY_PATH" >> "$GITHUB_OUTPUT"
-            echo "base_ref=" >> "$GITHUB_OUTPUT"
+            VERIFIER_CLI="bin/cli.mjs"
+            BASE_REF=""
           fi
 
-      - name: Run isolated orch-kit gate with HMAC-signed commit evidence
+          if command -v cygpath >/dev/null 2>&1; then
+            POLICY_PATH="$(cygpath -m "$POLICY_PATH")"
+            if [ "$VERIFIER_CLI" != "bin/cli.mjs" ]; then
+              VERIFIER_CLI="$(cygpath -m "$VERIFIER_CLI")"
+            fi
+          fi
+
+          echo "policy_path=$POLICY_PATH" >> "$GITHUB_OUTPUT"
+          echo "verifier_cli=$VERIFIER_CLI" >> "$GITHUB_OUTPUT"
+          echo "base_ref=$BASE_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Run isolated gate via trusted verifier
         shell: bash
         env:
-          ORCH_KIT_SIGNING_KEY: ${{ secrets.ORCH_KIT_SIGNING_KEY || format('ci-ephemeral-{0}-{1}', github.run_id, github.run_attempt) }}
+          ORCH_KIT_SIGNING_KEY: ${{ secrets.ORCH_KIT_SIGNING_KEY }}
         run: |
-          BASE_FLAG=()
-          if [ -n "${{ steps.policy.outputs.base_ref }}" ]; then
-            BASE_FLAG=(--base-ref "${{ steps.policy.outputs.base_ref }}")
+          EXTRA_FLAGS=()
+          if [ -n "${{ steps.trust.outputs.base_ref }}" ]; then
+            EXTRA_FLAGS+=(--base-ref "${{ steps.trust.outputs.base_ref }}")
           fi
-          node bin/cli.mjs gate \
+          if [ -n "$ORCH_KIT_SIGNING_KEY" ]; then
+            EXTRA_FLAGS+=(--sign-key-env ORCH_KIT_SIGNING_KEY)
+          else
+            echo "Note: ORCH_KIT_SIGNING_KEY secret is not configured; running unsigned evidence mode (never uses predictable fallback keys)."
+          fi
+          node "${{ steps.trust.outputs.verifier_cli }}" gate \
             --isolated \
-            --policy "${{ steps.policy.outputs.policy_path }}" \
+            --policy "${{ steps.trust.outputs.policy_path }}" \
             --evidence .agents/.gate-evidence.json \
-            --sign-key-env ORCH_KIT_SIGNING_KEY \
-            "${BASE_FLAG[@]}"
+            "${EXTRA_FLAGS[@]}"
 
-      - name: Verify signed merge-gate evidence against policy and commit SHA
+      - name: Verify merge-gate evidence via trusted verifier
         shell: bash
         env:
-          ORCH_KIT_SIGNING_KEY: ${{ secrets.ORCH_KIT_SIGNING_KEY || format('ci-ephemeral-{0}-{1}', github.run_id, github.run_attempt) }}
+          ORCH_KIT_SIGNING_KEY: ${{ secrets.ORCH_KIT_SIGNING_KEY }}
         run: |
           TARGET_SHA="$(git rev-parse HEAD)"
-          node bin/cli.mjs gate \
+          SIG_FLAGS=()
+          if [ -n "$ORCH_KIT_SIGNING_KEY" ]; then
+            SIG_FLAGS=(--require-signature --sign-key-env ORCH_KIT_SIGNING_KEY)
+          fi
+          node "${{ steps.trust.outputs.verifier_cli }}" gate \
             --verify-evidence .agents/.gate-evidence.json \
-            --policy "${{ steps.policy.outputs.policy_path }}" \
+            --policy "${{ steps.trust.outputs.policy_path }}" \
             --commit "$TARGET_SHA" \
-            --require-signature \
-            --sign-key-env ORCH_KIT_SIGNING_KEY
+            "${SIG_FLAGS[@]}"
 
       - name: Verify npm package tarball
         run: npm pack --dry-run
