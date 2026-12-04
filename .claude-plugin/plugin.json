@@ -9,6 +9,7 @@
   "skills": [
     ".agents/skills/sk-pm",
     ".agents/skills/sk-setup",
+    ".agents/skills/sk-persona",
     ".agents/skills/sk-arch",
     ".agents/skills/sk-retro",
     ".agents/skills/sk-dev",

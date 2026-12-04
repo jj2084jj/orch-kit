@@ -29,6 +29,7 @@
     "root": "docs",
     "index": "docs/README.md",
     "prd": "docs/PRD.md",
+    "persona": "docs/PERSONA.md",
     "architecture": "docs/ARCHITECTURE.md",
     "decisions": "docs/DECISIONS.md",
     "roadmap": "docs/ROADMAP.md"

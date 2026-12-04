@@ -27,7 +27,8 @@ All notable changes to `@jj2084jj/orch-kit` are documented in this file.
   - Reframed `--snapshot` / `--audit-changes` (alias `--verify-readonly`) as an honest post-hoc change-audit tool reporting `added`, `changed`, `deleted`, and `audit_scope`.
 - **3-Tier Skill Weight Profiles & Progressive Disclosure (`registry.json`, `sk-*/references/deep.md`):**
   - Added `execution_profiles` (`light`, `standard`, `deep`), `weight_escalation_triggers`, and per-skill `skill_weights` in `.agents/orchestration/registry.json`.
-  - Split 6 core skills (`sk-pm`, `sk-dev`, `sk-qa`, `sk-verifier`, `sk-security`, `sk-pr`) into slim `light`/`standard` `SKILL.md` entrypoints and on-demand `references/deep.md` protocols loaded only in `deep` mode.
+  - Split 7 core skills (`sk-pm`, `sk-persona`, `sk-dev`, `sk-qa`, `sk-verifier`, `sk-security`, `sk-pr`) into slim `light`/`standard` `SKILL.md` entrypoints and on-demand `references/deep.md` protocols loaded only in `deep` mode.
+  - Added `sk-persona` (User-invoked) to capture target user personas, Anti-Personas, UX/copy guardrails, and user failure/churn scenarios in `docs/PERSONA.md`, wired into `sk-setup`, `sk-pm`, `sk-dev`, and `sk-qa`.
   - Added profile and `deep_reference` path checks to `scripts/validate-kit.mjs`.
 - **Selective Skill Management & Diagnostics (`list`, `add`, `remove`, `doctor`, `lib/doctor.mjs`):**
   - Added shadcn-style `orch-kit list`, `orch-kit add <skills...>`, `orch-kit remove <skills...>`, and `orch-kit init --minimal | --skills <s1,s2>` backed by manifest `installedSkills` tracking so `update` only updates installed skills and never deletes unmanaged user skills.

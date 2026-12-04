@@ -11,13 +11,17 @@ test("list reports all available skills with weights and updates installed statu
 
   const before = parseJsonStdout(runCli(["list", dir, "--json"]));
   assert.equal(before.ok, true);
-  assert.equal(before.total_available, 10);
+  assert.equal(before.total_available, 11);
   assert.equal(before.installed_count, 0);
   const pmInfo = before.skills.find((s) => s.name === "sk-pm");
   assert.equal(pmInfo.category, "user-invoked");
   assert.equal(pmInfo.default_weight, "standard");
   assert.equal(pmInfo.has_deep_reference, true);
   assert.equal(pmInfo.installed, false);
+  const personaInfo = before.skills.find((s) => s.name === "sk-persona");
+  assert.equal(personaInfo.category, "user-invoked");
+  assert.equal(personaInfo.default_weight, "standard");
+  assert.equal(personaInfo.has_deep_reference, true);
 
   assert.equal(runCli(["add", "sk-pm", "sk-dev", "--dir", dir, "--json"]).status, 0);
 
