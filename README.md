@@ -97,7 +97,7 @@ orch-kit/
 ├── templates/                       # project.config.json, AGENTS.md, CLAUDE.md
 ├── scripts/validate-kit.mjs         # Strict agentskills.io, plugin schema, version, and profile validator
 ├── docs/images/                     # Architecture & skill diagrams
-└── tests/                           # 44 zero-dependency regression tests (`npm test`)
+└── tests/                           # 53 zero-dependency regression tests (`npm test`)
 ```
 
 ### security & isolation boundaries
@@ -108,8 +108,9 @@ orch-kit/
 | :--- | :--- | :--- |
 | **Isolated Build Copy (`gate --isolated` / `--workdir`)** | Copies source (skipping heavy caches `target/`, `.next/`, `.venv/`, etc.) into a fresh temp dir or verified empty `--workdir`. Never deletes non-empty user directories or source ancestors. | By default symlinks `node_modules` for speed (pass `--no-symlink-node-modules` to avoid linking back to source). This isolates build artifacts, not malicious processes—use containers for untrusted code. |
 | **Read-Only Review Copy (`verify-env prepare-ro` / `run-ro`)** | Copies source without `node_modules` links, marks with `.orch-kit-ro-view`, and applies POSIX `chmod 0444/0555`. `verify-env cleanup` refuses directories without that marker. | Best-effort POSIX write protection for non-root Linux/macOS users. Does **not** block UID 0 (root), Windows directory writes, or network access. Use container `:ro` bind mounts or OS sandboxes for hard enforcement. |
-| **Signed Merge Evidence (`--sign-key-env` + `--require-signature`)** | Verifies commit SHA, required check IDs, `pinnedCommands`, and constant-time HMAC-SHA256 signature. Never fabricates a fallback key when the env var is absent. | Trustworthy for merge approval **only** when the signing secret stays outside the PR/agent boundary, the verifier runs from a pinned package or protected base branch (as in `.github/workflows/ci.yml`), and GitHub branch Rulesets / Code Owners are enabled. |
-| **Change Scope (`gate --diff-scope`)** | Explicit CI mode (`--base-ref` + `--head-ref`) checks exact commit range `base...head`; local mode unions committed branch changes + uncommitted working-tree changes for consistent verdicts before and after commit. | Requires a git repository unless explicit `--changed-files` are provided. |
+| **Signed Merge Evidence (`--sign-evidence` + `--verify-evidence --require-signature`)** | Strips signing secrets from child check environments, supports post-execution signing (`--sign-evidence`), verifies commit SHA, required check IDs, `pinnedCommands`, and constant-time HMAC-SHA256 signatures. Never fabricates a fallback key when the env var is absent. | In `.github/workflows/ci.yml`, untrusted PR execution (`verify` job, zero secrets) is separated from evidence verification & signing (`sign-and-verify` job, trusted base-branch VM only). Note that `pinnedCommands` fixes command strings (e.g., `npm test`) while scripts live in the checked-out repo; full merge protection still requires GitHub branch Rulesets, Code Owners, and protecting `ORCH_KIT_SIGNING_KEY`. |
+| **Change Scope (`gate --diff-scope`)** | Reads NUL-delimited UTF-8 git output (`-z`, `--no-renames`, Unicode NFC) so non-ASCII/quoted/renamed paths never bypass `forbiddenPaths`. Explicit CI mode (`--base-ref` + `--head-ref`) checks `base...head`; local mode unions committed + working-tree changes; invalid refs fail closed. | Requires a git repository unless explicit `--changed-files` are provided. |
+| **1:1 TODO Gate (`gate --todo --lock`)** | Enforces 1:1 locked requirement IDs, blocks missing/duplicate/blocked items and placeholder evidence, and verifies that concrete file paths cited in `evidence:` exist on disk (`--no-verify-evidence-paths` to opt out). `orch-kit check` auto-detects `.agents/.todo-lock.json` unless `--ignore-lock`. | Semantic verification that tests actually satisfy acceptance criteria remains `sk-verifier`'s review responsibility. |
 
 ---
 
@@ -143,7 +144,12 @@ npx @jj2084jj/orch-kit todo pr-table --todo todo-report.md --lock .agents/.todo-
 # 4. Run read-only review checks in an OS-enforced read-only workspace view
 npx @jj2084jj/orch-kit verify-env run-ro . --cmd "ls -la"
 
-# 5. Verify signed evidence in CI merge gate (supports multiple parallel job artifacts)
+# 5. Sign verified evidence in a separate trusted step/job and verify in CI merge gate
+ORCH_KIT_SIGNING_KEY="$SIGNING_KEY" npx @jj2084jj/orch-kit gate \
+  --sign-evidence .agents/.gate-evidence.json \
+  --policy .orch-kit/gate-policy.json \
+  --commit "$GITHUB_SHA" \
+  --sign-key-env ORCH_KIT_SIGNING_KEY
 ORCH_KIT_SIGNING_KEY="$SIGNING_KEY" npx @jj2084jj/orch-kit gate \
   --verify-evidence .agents/.gate-evidence.json \
   --policy .orch-kit/gate-policy.json \

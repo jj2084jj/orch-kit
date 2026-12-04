@@ -640,3 +640,145 @@ test("gate signs evidence with HMAC-SHA256 and --verify-evidence --require-signa
   assert.equal(unsignedVerify.status, 1);
   assert.equal(parseJsonStdout(unsignedVerify).signature_failures[0].reason, "missing_signature");
 });
+
+test("gate strips signing keys from child check env and supports separate --sign-evidence", (t) => {
+  const projectDir = makeTempDir("orch-gate-signsep-");
+  const externalDir = makeTempDir("orch-gate-signsep-ext-");
+  t.after(() => {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(externalDir, { recursive: true, force: true });
+  });
+
+  // Child command fails if ORCH_KIT_SIGNING_KEY or CUSTOM_SIGN_KEY leaks into child env
+  const checkCmd =
+    "node -e \"if (process.env.ORCH_KIT_SIGNING_KEY || process.env.CUSTOM_SIGN_KEY) process.exit(42); process.exit(0)\"";
+  fs.writeFileSync(
+    path.join(projectDir, "project.config.json"),
+    JSON.stringify({
+      name: "sign-boundary-app",
+      checks: { "app:test": checkCmd },
+    })
+  );
+
+  const policyPath = path.join(externalDir, "gate-policy.json");
+  fs.writeFileSync(
+    policyPath,
+    JSON.stringify({
+      schemaVersion: 1,
+      requiredChecks: ["app:test"],
+      pinnedCommands: { "app:test": checkCmd },
+    })
+  );
+
+  const commitSha = "fedcba9876543210fedcba9876543210fedcba98";
+  const evPath = path.join(externalDir, "ev.json");
+  const customEnv = {
+    ORCH_KIT_SIGNING_KEY: "top-secret-default",
+    CUSTOM_SIGN_KEY: "top-secret-custom",
+  };
+
+  // 1. Even if signing env vars are present during gate execution, child check NEVER sees them
+  const runWithKey = runCli(
+    [
+      "gate",
+      projectDir,
+      "--policy",
+      policyPath,
+      "--commit",
+      commitSha,
+      "--evidence",
+      evPath,
+      "--sign-key-env",
+      "CUSTOM_SIGN_KEY",
+      "--json",
+    ],
+    undefined,
+    customEnv
+  );
+  assert.equal(runWithKey.status, 0, runWithKey.stderr);
+  assert.equal(parseJsonStdout(runWithKey).signed, true);
+
+  // 2. Clean two-phase workflow: execute unsigned without secret -> sign separately -> verify with --require-signature
+  const unsignedEv = path.join(externalDir, "unsigned-ev.json");
+  const execRes = runCli([
+    "gate",
+    projectDir,
+    "--policy",
+    policyPath,
+    "--commit",
+    commitSha,
+    "--evidence",
+    unsignedEv,
+    "--json",
+  ]);
+  assert.equal(execRes.status, 0, execRes.stderr);
+  assert.equal(parseJsonStdout(execRes).signed, false);
+
+  const signRes = runCli(
+    [
+      "gate",
+      projectDir,
+      "--sign-evidence",
+      unsignedEv,
+      "--policy",
+      policyPath,
+      "--commit",
+      commitSha,
+      "--sign-key-env",
+      "CUSTOM_SIGN_KEY",
+      "--json",
+    ],
+    undefined,
+    { CUSTOM_SIGN_KEY: "post-exec-secret" }
+  );
+  assert.equal(signRes.status, 0, signRes.stderr);
+  assert.equal(parseJsonStdout(signRes).signature_algorithm, "hmac-sha256");
+
+  const verifySigned = runCli(
+    [
+      "gate",
+      projectDir,
+      "--verify-evidence",
+      unsignedEv,
+      "--policy",
+      policyPath,
+      "--commit",
+      commitSha,
+      "--require-signature",
+      "--sign-key-env",
+      "CUSTOM_SIGN_KEY",
+      "--json",
+    ],
+    undefined,
+    { CUSTOM_SIGN_KEY: "post-exec-secret" }
+  );
+  assert.equal(verifySigned.status, 0, verifySigned.stderr);
+  assert.equal(parseJsonStdout(verifySigned).signature_verified, true);
+
+  // 3. --sign-evidence refuses to sign failed evidence (ok: false)
+  const failedEv = path.join(externalDir, "failed-ev.json");
+  fs.writeFileSync(
+    failedEv,
+    JSON.stringify({
+      schemaVersion: 1,
+      ok: false,
+      commit: { sha: commitSha },
+      checks: { "app:test": { id: "app:test", status: "fail", exitCode: 1 } },
+    })
+  );
+  const refuseSign = runCli(
+    [
+      "gate",
+      projectDir,
+      "--sign-evidence",
+      failedEv,
+      "--sign-key-env",
+      "CUSTOM_SIGN_KEY",
+      "--json",
+    ],
+    undefined,
+    { CUSTOM_SIGN_KEY: "post-exec-secret" }
+  );
+  assert.equal(refuseSign.status, 1);
+  assert.match(parseJsonStdout(refuseSign).message, /Refusing to sign failed/);
+});

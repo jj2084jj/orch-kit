@@ -597,3 +597,175 @@ test("gate --diff-scope gives consistent verdicts across committed and uncommitt
   assert.equal(afterPayload.diff_mode, "auto-base+worktree");
   assert.deepEqual(afterPayload.out_of_scope_files, ["src/uncommitted-oos.js"]);
 });
+
+test("gate --diff-scope blocks non-ASCII forbidden paths and fails closed on invalid git refs", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const gitCheck = spawnSync("git", ["--version"], { encoding: "utf8" });
+  if (gitCheck.status !== 0) {
+    t.skip("git CLI unavailable in current sandbox environment");
+    return;
+  }
+
+  const repoDir = makeTempDir("orch-git-unicode-");
+  const extDir = makeTempDir("orch-git-unicode-ext-");
+  t.after(() => {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(extDir, { recursive: true, force: true });
+  });
+
+  const git = (args) => {
+    const r = spawnSync("git", args, {
+      cwd: repoDir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+  };
+
+  git(["init", "-b", "main"]);
+  // Explicitly enable core.quotepath=true to simulate Git default escaping of non-ASCII paths
+  git(["config", "core.quotepath", "true"]);
+  fs.writeFileSync(path.join(repoDir, "README.md"), "# base\n");
+  git(["add", "."]);
+  git(["commit", "-m", "init"]);
+  git(["checkout", "-b", "feat/unicode-check"]);
+
+  // Real non-ASCII filename (Hangul) generated via Unicode escapes
+  const nonAsciiFile = "\uD55C\uAE00.txt";
+  const specPath = path.join(extDir, "spec.json");
+  fs.writeFileSync(
+    specPath,
+    JSON.stringify({
+      allowedPaths: ["**"],
+      forbiddenPaths: [nonAsciiFile],
+      items: [{ id: "1", summary: "Keep forbidden file untouched", acceptance: "blocked on edit" }],
+    })
+  );
+  const lockPath = path.join(extDir, "lock.json");
+  assert.equal(runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status, 0);
+
+  // 1. Uncommitted non-ASCII forbidden file MUST fail (even with core.quotepath=true and allowedPaths: "**")
+  fs.writeFileSync(path.join(repoDir, nonAsciiFile), "secret change\n");
+  const wtRes = runCli([
+    "gate",
+    repoDir,
+    "--diff-scope",
+    "--lock",
+    lockPath,
+    "--base-ref",
+    "main",
+    "--json",
+  ]);
+  assert.equal(wtRes.status, 1);
+  const wtPayload = parseJsonStdout(wtRes);
+  assert.deepEqual(
+    wtPayload.forbidden_violations.map((v) => v.file),
+    [nonAsciiFile]
+  );
+
+  // 2. Committed non-ASCII forbidden file MUST fail in explicit commit-range mode too
+  git(["add", nonAsciiFile]);
+  git(["commit", "-m", "add forbidden non-ascii file"]);
+  const commitRes = runCli([
+    "gate",
+    repoDir,
+    "--diff-scope",
+    "--lock",
+    lockPath,
+    "--base-ref",
+    "main",
+    "--head-ref",
+    "HEAD",
+    "--json",
+  ]);
+  assert.equal(commitRes.status, 1);
+  assert.deepEqual(
+    parseJsonStdout(commitRes).forbidden_violations.map((v) => v.file),
+    [nonAsciiFile]
+  );
+
+  // 3. Invalid / nonexistent --base-ref MUST fail closed (never silently pass with 0 worktree changes)
+  const badRefRes = runCli([
+    "gate",
+    repoDir,
+    "--diff-scope",
+    "--lock",
+    lockPath,
+    "--base-ref",
+    "nonexistent-branch-xyz",
+    "--json",
+  ]);
+  assert.equal(badRefRes.status, 1);
+  assert.match(parseJsonStdout(badRefRes).message, /does not resolve to a valid commit/);
+
+  // 4. --head-ref without --base-ref MUST fail closed
+  const headOnlyRes = runCli([
+    "gate",
+    repoDir,
+    "--diff-scope",
+    "--lock",
+    lockPath,
+    "--head-ref",
+    "HEAD",
+    "--json",
+  ]);
+  assert.equal(headOnlyRes.status, 1);
+  assert.match(parseJsonStdout(headOnlyRes).message, /--head-ref requires --base-ref/);
+});
+
+test("gate --todo --lock rejects nonexistent referenced file paths unless --no-verify-evidence-paths", (t) => {
+  const dir = makeTempDir("orch-todo-paths-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  fs.mkdirSync(path.join(dir, "tests"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "tests/real.test.mjs"), "// ok\n");
+
+  const specPath = path.join(dir, "spec.md");
+  fs.writeFileSync(specPath, "- [ ] [1] Add test | acceptance: test exists and passes\n");
+  const lockPath = path.join(dir, "lock.json");
+  assert.equal(runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status, 0);
+
+  // Fake relative path -> FAIL
+  const fakePathReport = path.join(dir, "fake-path.md");
+  fs.writeFileSync(fakePathReport, "- [x] [1] Add test | evidence: tests/missing.test.mjs passed\n");
+  const fakePathRes = runCli(["gate", dir, "--todo", fakePathReport, "--lock", lockPath, "--json"]);
+  assert.equal(fakePathRes.status, 1);
+  assert.deepEqual(parseJsonStdout(fakePathRes).missing_evidence_paths, [
+    { id: "1", path: "tests/missing.test.mjs" },
+  ]);
+
+  // Fake bare test filename -> FAIL
+  const fakeBareReport = path.join(dir, "fake-bare.md");
+  fs.writeFileSync(fakeBareReport, "- [x] [1] Add test | evidence: ghost.test.mjs passed\n");
+  const fakeBareRes = runCli(["gate", dir, "--todo", fakeBareReport, "--lock", lockPath, "--json"]);
+  assert.equal(fakeBareRes.status, 1);
+  assert.deepEqual(parseJsonStdout(fakeBareRes).missing_evidence_paths, [
+    { id: "1", path: "ghost.test.mjs" },
+  ]);
+
+  // Opt-out via --no-verify-evidence-paths -> PASS
+  const optOutRes = runCli([
+    "gate",
+    dir,
+    "--todo",
+    fakePathReport,
+    "--lock",
+    lockPath,
+    "--no-verify-evidence-paths",
+    "--json",
+  ]);
+  assert.equal(optOutRes.status, 0, optOutRes.stderr);
+
+  // Real existing file path -> PASS
+  const realReport = path.join(dir, "real.md");
+  fs.writeFileSync(realReport, "- [x] [1] Add test | evidence: tests/real.test.mjs:1 passed\n");
+  const realRes = runCli(["gate", dir, "--todo", realReport, "--lock", lockPath, "--json"]);
+  assert.equal(realRes.status, 0, realRes.stderr);
+  assert.equal(parseJsonStdout(realRes).ok, true);
+});

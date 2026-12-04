@@ -194,6 +194,12 @@ test("orch-kit check runs unified doctor -> todo -> diff-scope -> isolated gate 
     })
   );
 
+  // Create referenced source and test files on disk
+  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "tests"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "src/app.js"), "export const ok = true;\n");
+  fs.writeFileSync(path.join(dir, "tests/app.test.js"), "// test\n");
+
   // Lock 2 requirements with scope fence
   const specPath = path.join(dir, "spec.md");
   fs.writeFileSync(
@@ -337,4 +343,67 @@ test("orch-kit check fails fast before running build gate on preflight failure u
   const noFfPayload = parseJsonStdout(noFfRes);
   assert.deepEqual(noFfPayload.skipped_stages, []);
   assert.equal(fs.existsSync(markerFile), true);
+});
+
+test("orch-kit check auto-detects active .agents/.todo-lock.json unless --ignore-lock", (t) => {
+  const dir = makeTempDir("orch-autolock-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  assert.equal(runCli(["init", dir, "--minimal", "--json"]).status, 0);
+  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "src/app.js"), "export const a = 1;\n");
+  fs.writeFileSync(
+    path.join(dir, "project.config.json"),
+    JSON.stringify({
+      name: "autolock-app",
+      checks: { "app:test": "node -e \"process.exit(0)\"" },
+      gate: { requiredChecks: ["app:test"] },
+    })
+  );
+
+  const specPath = path.join(dir, "spec.md");
+  fs.writeFileSync(specPath, "- [ ] [1] Update app | acceptance: ok | scope: src/app.js\n");
+  const lockPath = path.join(dir, ".agents/.todo-lock.json");
+  assert.equal(runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status, 0);
+
+  // 1. Calling `check --isolated` without --todo when .agents/.todo-lock.json exists MUST fail fast
+  const missingTodoRes = runCli([
+    "check",
+    dir,
+    "--isolated",
+    "--changed-files",
+    "src/app.js",
+    "--json",
+  ]);
+  assert.equal(missingTodoRes.status, 1);
+  const missingTodoPayload = parseJsonStdout(missingTodoRes);
+  assert.deepEqual(missingTodoPayload.failed_stages, ["todo"]);
+  assert.deepEqual(missingTodoPayload.skipped_stages, ["gate"]);
+
+  // 2. Passing --todo (without repeating --lock or --diff-scope) automatically runs all 4 stages
+  const reportPath = path.join(dir, "report.md");
+  fs.writeFileSync(reportPath, "- [x] [1] Update app | evidence: src/app.js verified\n");
+  const autoPassRes = runCli([
+    "check",
+    dir,
+    "--isolated",
+    "--todo",
+    reportPath,
+    "--changed-files",
+    "src/app.js",
+    "--json",
+  ]);
+  assert.equal(autoPassRes.status, 0, autoPassRes.stderr);
+  assert.deepEqual(
+    parseJsonStdout(autoPassRes).stages.map((s) => s.name),
+    ["doctor", "todo", "diff_scope", "gate"]
+  );
+
+  // 3. Explicit --ignore-lock opts out cleanly
+  const ignoreRes = runCli(["check", dir, "--isolated", "--ignore-lock", "--json"]);
+  assert.equal(ignoreRes.status, 0, ignoreRes.stderr);
+  assert.deepEqual(
+    parseJsonStdout(ignoreRes).stages.map((s) => s.name),
+    ["doctor", "gate"]
+  );
 });
