@@ -269,3 +269,72 @@ test("orch-kit check runs unified doctor -> todo -> diff-scope -> isolated gate 
   assert.equal(failPayload.ok, false);
   assert.deepEqual(failPayload.failed_stages, ["diff_scope"]);
 });
+
+
+test("orch-kit check fails fast before running build gate on preflight failure unless --no-fail-fast", (t) => {
+  const dir = makeTempDir("orch-failfast-");
+  const markerFile = path.join(dir, "gate-executed.marker");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  assert.equal(runCli(["init", dir, "--minimal", "--json"]).status, 0);
+  fs.writeFileSync(
+    path.join(dir, "project.config.json"),
+    JSON.stringify({
+      name: "failfast-test",
+      checks: {
+        "app:build": "node -e \"require('fs').writeFileSync('gate-executed.marker','ran')\"",
+      },
+      gate: { requiredChecks: ["app:build"] },
+    })
+  );
+
+  const specPath = path.join(dir, "spec.md");
+  fs.writeFileSync(
+    specPath,
+    "- [ ] [1] Update src | acceptance: ok | scope: src/app.js\n"
+  );
+  const lockPath = path.join(dir, ".agents/.todo-lock.json");
+  assert.equal(runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status, 0);
+
+  const incompleteReport = path.join(dir, "bad-report.md");
+  fs.writeFileSync(incompleteReport, "- [ ] [1] Not done yet\n");
+
+  // Default fail-fast: both todo and diff_scope fail and are reported together; gate is SKIPPED
+  const ffRes = runCli([
+    "check",
+    dir,
+    "--lock",
+    lockPath,
+    "--todo",
+    incompleteReport,
+    "--diff-scope",
+    "--changed-files",
+    "outside/file.js",
+    "--json",
+  ]);
+  assert.equal(ffRes.status, 1);
+  const ffPayload = parseJsonStdout(ffRes);
+  assert.equal(ffPayload.ok, false);
+  assert.deepEqual(ffPayload.failed_stages, ["todo", "diff_scope"]);
+  assert.deepEqual(ffPayload.skipped_stages, ["gate"]);
+  assert.equal(fs.existsSync(markerFile), false);
+
+  // --no-fail-fast runs gate even when preflight failed
+  const noFfRes = runCli([
+    "check",
+    dir,
+    "--no-fail-fast",
+    "--lock",
+    lockPath,
+    "--todo",
+    incompleteReport,
+    "--diff-scope",
+    "--changed-files",
+    "outside/file.js",
+    "--json",
+  ]);
+  assert.equal(noFfRes.status, 1);
+  const noFfPayload = parseJsonStdout(noFfRes);
+  assert.deepEqual(noFfPayload.skipped_stages, []);
+  assert.equal(fs.existsSync(markerFile), true);
+});

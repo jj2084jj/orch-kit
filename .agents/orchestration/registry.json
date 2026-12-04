@@ -28,21 +28,25 @@
       "summary": "Pre-test deep interview, pre-mortem, isolated worktree/Fan-Out, full adversarial checks."
     }
   },
+  "weight_owner": "sk-pm",
   "weight_escalation_triggers": [
-    "touches_high_risk_boundary (db_schema, auth_security, public_api, billing)",
-    "gate_failed_twice_consecutively",
-    "ambiguity_or_scope_conflict_detected"
+    "newly_discovered_high_risk_impact (db_schema, auth_security, public_api, billing)",
+    "unresolved_blocker_or_scope_conflict",
+    "repeated_failure_after_targeted_fix"
   ],
   "coordinator_protocol": {
     "triage_owner": "sk-pm",
+    "verification_owner": "sk-verifier",
     "one_to_one_todo_gate": {
       "enabled": true,
       "applies_to_tracks": ["track_0", "track_1", "track_2"],
       "lock_command": "npx @jj2084jj/orch-kit todo lock --from <spec> --out .agents/.todo-lock.json",
       "verify_command": "npx @jj2084jj/orch-kit gate --todo <report> --lock .agents/.todo-lock.json",
-      "diff_scope_command": "npx @jj2084jj/orch-kit gate --diff-scope --lock .agents/.todo-lock.json"
+      "diff_scope_command": "npx @jj2084jj/orch-kit gate --diff-scope --lock .agents/.todo-lock.json",
+      "pr_table_command": "npx @jj2084jj/orch-kit todo pr-table --todo <report> --lock .agents/.todo-lock.json --evidence .agents/.gate-evidence.json"
     },
     "hard_cli_gate": {
+      "unified_check_command": "npx @jj2084jj/orch-kit check --isolated",
       "command": "npx @jj2084jj/orch-kit gate --isolated",
       "verify_evidence_command": "npx @jj2084jj/orch-kit gate --verify-evidence <files> --policy <policy>",
       "readonly_env_command": "npx @jj2084jj/orch-kit verify-env prepare-ro",

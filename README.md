@@ -50,7 +50,7 @@ All 11 built-in skills use the `sk-*` prefix so they coexist cleanly with extern
 - **`light` (Track 0):** Loads only the slim `SKILL.md` (~600B–1.5KB), uses a fast model tier, and skips interviews/subagents.
 - **`standard` (Track 1):** Loads `SKILL.md`, runs behavior tests and standard CLI gates.
 - **`deep` (Track 2):** Loads `references/deep.md` on demand for deep interviews (`/grill-me`), 3-minute pre-mortems, isolated Fan-Out, OS read-only audits, and full 4-section Merge-Danger PRs.
-- **Auto-Escalation:** Automatically escalates `light -> standard -> deep` whenever changes touch high-risk boundaries (DB schema, auth/security, public API, billing), hit ambiguity, or fail `orch-kit gate` twice consecutively.
+- **Single-Owner Escalation:** `sk-pm` is the sole owner of execution weight (`light` / `standard` / `deep`). Workers fix reproducible test failures locally without self-escalating and report newly discovered high-risk impact (DB schema, auth/security, public API, billing) back to `sk-pm` for weight re-evaluation.
 
 | Category | Skill | Default Weight | On-Demand Deep Guide | Role |
 | :--- | :--- | :---: | :---: | :--- |
@@ -117,12 +117,8 @@ npx @jj2084jj/orch-kit doctor
 npx @jj2084jj/orch-kit update --dry-run
 npx @jj2084jj/orch-kit update
 
-# 3. Lock requirements + scope fence before multi-item work & verify 1:1 completion + diff scope
+# 3. Lock requirements + scope fence, run single-pass unified check (fails fast before build on preflight errors), and generate PR table
 npx @jj2084jj/orch-kit todo lock --from todo-spec.md --out .agents/.todo-lock.json
-npx @jj2084jj/orch-kit gate --todo todo-report.md --lock .agents/.todo-lock.json
-npx @jj2084jj/orch-kit gate --diff-scope --lock .agents/.todo-lock.json
-
-# 4. One-command unified verification (doctor -> todo -> diff-scope -> isolated gate with HMAC-signed evidence)
 ORCH_KIT_SIGNING_KEY="$SIGNING_KEY" npx @jj2084jj/orch-kit check \
   --isolated \
   --policy .orch-kit/gate-policy.json \
@@ -131,11 +127,12 @@ ORCH_KIT_SIGNING_KEY="$SIGNING_KEY" npx @jj2084jj/orch-kit check \
   --diff-scope \
   --evidence .agents/.gate-evidence.json \
   --sign-key-env ORCH_KIT_SIGNING_KEY
+npx @jj2084jj/orch-kit todo pr-table --todo todo-report.md --lock .agents/.todo-lock.json --evidence .agents/.gate-evidence.json
 
-# 5. Run read-only review checks in an OS-enforced read-only workspace view
+# 4. Run read-only review checks in an OS-enforced read-only workspace view
 npx @jj2084jj/orch-kit verify-env run-ro . --cmd "ls -la"
 
-# 6. Verify signed evidence in CI merge gate (supports multiple parallel job artifacts)
+# 5. Verify signed evidence in CI merge gate (supports multiple parallel job artifacts)
 ORCH_KIT_SIGNING_KEY="$SIGNING_KEY" npx @jj2084jj/orch-kit gate \
   --verify-evidence .agents/.gate-evidence.json \
   --policy .orch-kit/gate-policy.json \

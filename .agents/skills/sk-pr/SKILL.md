@@ -2,13 +2,13 @@
 name: sk-pr
 description: >-
   Standard Git PR description skill (Model-invoked) with light/standard/deep
-  output depth scaling from 5-line summaries to full 4-section Merge-Danger
-  reports.
+  output depth. Reuses CLI-generated 1:1 reconciliation tables so the agent
+  focuses on user-facing changes and residual risks.
 ---
 
 # Standard Git PR Skill (`sk-pr`)
 
-## Execution Depth
-- **`light`:** Concise 3–5 line summary of changes plus the exact observed verification command and result.
-- **`standard` (default):** Concise summary, `[1..N]` 1:1 TODO reconciliation table, observed `orch-kit gate` result, and brief risk note.
-- **`deep`:** Read `references/deep.md` and emit the full 4-section PR report.
+## Execution Depth (Assigned by `sk-pm`)
+- **`light`:** Concise 3–5 line summary of user-visible changes plus the observed verification result. Do not regenerate a full table for small PRs.
+- **`standard` (default):** Embed the CLI-generated table from `npx @jj2084jj/orch-kit todo pr-table --todo <report> --lock <lock> [--evidence <ev.json>]`, then write only (1) user-facing impact and (2) residual risks.
+- **`deep`:** Read `references/deep.md` and emit the full 4-section PR report using the CLI-generated table.
