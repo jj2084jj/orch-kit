@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/License-MIT-DF1B41?style=flat-square" alt="MIT" />
 </p>
 
-<p><strong>어떤 프로젝트에든 바로 꽂아 쓰는 범용 멀티 에이전트 오케스트레이션 키트.</strong></p>
+<p><strong>어떤 프로젝트에든 바로 꽂아 쓰는 범용 멀티 에이전트 오케스트레이션 키트 입니다</strong></p>
 
 </div>
 
