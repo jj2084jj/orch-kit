@@ -16,19 +16,24 @@
   <img src="https://img.shields.io/badge/License-MIT-DF1B41?style=flat-square" alt="MIT" />
 </p>
 
-<p><strong>어떤 프로젝트에든 바로 꽂아 쓰는 범용 멀티 에이전트 오케스트레이션 키트 입니다</strong></p>
+<p>어떤 프로젝트에든 바로 꽂아 쓰는 <strong>범용 멀티 에이전트 오케스트레이션 키트 입니다</strong></p>
 
 </div>
 
-**전 트랙 1:1 TODO 누락 방지 게이트** — Track 0/1/2 여부와 무관하게 2개 이상의 요청이 들어오면 착수 전 `[1..N]` 체크리스트를 고정하고, 완료 직전 원문과 전수 대조해 누락 0건을 보장합니다. [rules →](./.agents/rules/orchestration-core.md)
+**전 트랙 1:1 TODO 누락 방지 게이트** 
+Track 0/1/2 여부와 무관하게 2개 이상의 요청이 들어오면 착수 전 `[1..N]` 체크리스트를 고정하고, 완료 직전 원문과 전수 대조해 누락 0건을 보장합니다. [rules →](./.agents/rules/orchestration-core.md)
 
-**CLI 하드 게이트 & 읽기 전용 SHA-256 가드** — 프롬프트 약속에만 의존하지 않습니다. `orch-kit gate`가 `project.config.json`의 빌드·테스트를 실제 실행하고, `--snapshot` / `--verify-readonly`로 읽기 전용 에이전트의 파일 변조를 기계적으로 차단합니다. [cli →](./bin/cli.mjs)
+**CLI 하드 게이트 & 읽기 전용 SHA-256 가드** 
+프롬프트 약속에만 의존하지 않습니다. `orch-kit gate`가 `project.config.json`의 빌드·테스트를 실제 실행하고, `--snapshot` / `--verify-readonly`로 읽기 전용 에이전트의 파일 변조를 기계적으로 차단합니다. [cli →](./bin/cli.mjs)
 
-**`sk-*` 네임스페이스 격리** — `sk-pm`, `sk-dev`, `sk-verifier`, `sk-retro` 등 모든 내장 스킬에 `sk-` 접두어를 적용해 `mattpocock/skills`, `anthropics/skills`와 함께 설치해도 충돌하지 않습니다.
+**`sk-*` 네임스페이스 격리** 
+`sk-pm`, `sk-dev`, `sk-verifier`, `sk-retro` 등 모든 내장 스킬에 `sk-` 접두어를 적용해 `mattpocock/skills`, `anthropics/skills`와 함께 설치해도 충돌하지 않습니다.
 
-**자동 변수 치환 & 안전한 업데이트** — `init` / `update` 시 `project.config.json`의 경로를 `.agents/.resolved-registry.json`에 자동 치환하며, `.agents/local-overrides/`는 업데이트 시에도 덮어쓰지 않고 보존합니다.
+**자동 변수 치환 & 안전한 업데이트** 
+`init` / `update` 시 `project.config.json`의 경로를 `.agents/.resolved-registry.json`에 자동 치환하며, `.agents/local-overrides/`는 업데이트 시에도 덮어쓰지 않고 보존합니다.
 
-**위험도 기반 트랙 판정** — 파일 개수가 아니라 DB 스키마·인증/보안·공개 API·결제 변경 여부로 Track 1과 Track 2를 판정해 불필요한 토큰 소모를 줄입니다.
+**위험도 기반 트랙 판정** 
+파일 개수가 아니라 DB 스키마·인증/보안·공개 API·결제 변경 여부로 Track 1과 Track 2를 판정해 불필요한 토큰 소모를 줄입니다.
 
 ## quick start
 
