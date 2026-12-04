@@ -1,4 +1,4 @@
-<img width="1254" height="1254" alt="전기 고양이 귀 회로 로고" src="https://github.com/user-attachments/assets/b6b53d60-c759-44c7-9f20-98302f6848a2" /><div align="center">
+<img width="300" height="300" alt="전기 고양이 귀 회로 로고" src="https://github.com/user-attachments/assets/b6b53d60-c759-44c7-9f20-98302f6848a2" /><div align="center">
 
 <h1>orch-kit</h1>
 
