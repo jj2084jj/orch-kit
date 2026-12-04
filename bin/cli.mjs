@@ -57,6 +57,7 @@ const minimalMode = hasFlag("--minimal");
 const strictMode = hasFlag("--strict");
 const requireSignatureMode = hasFlag("--require-signature");
 const noFailFastMode = hasFlag("--no-fail-fast");
+const noSymlinkNodeModulesMode = hasFlag("--no-symlink-node-modules");
 const dirArg = getFlagValue("--dir");
 const skillsFlagArgs = getAllFlagValues("--skills");
 const todoFileArg = getFlagValue("--todo");
@@ -74,6 +75,7 @@ const selectedCheckArgs = getAllFlagValues("--check");
 const changedFilesArgs = getAllFlagValues("--changed-files");
 const commitArg = getFlagValue("--commit");
 const baseRefArg = getFlagValue("--base-ref");
+const headRefArg = getFlagValue("--head-ref");
 const workdirArg = getFlagValue("--workdir");
 const cmdArg = getFlagValue("--cmd");
 
@@ -96,6 +98,7 @@ const FLAGS_WITH_VALUE = new Set([
   "--changed-files",
   "--commit",
   "--base-ref",
+  "--head-ref",
   "--workdir",
   "--cmd",
 ]);
@@ -421,6 +424,7 @@ function runGate(dir) {
     const res = verifyDiffScope(dir, {
       lockPath: lockFileArg,
       baseRef: baseRefArg,
+      headRef: headRefArg,
       changedFiles: changedFilesArgs.length > 0 ? changedFilesArgs : null,
     });
     const { ok, ...payload } = res;
@@ -467,10 +471,12 @@ function runGate(dir) {
     selectedChecks: selectedCheckArgs,
     evidencePath: evidenceFileArg,
     baseRef: baseRefArg,
+    headRef: headRefArg,
     commitOverride: commitArg,
     isolated: isolatedMode,
     workdir: workdirArg,
     keepWorkdir: keepWorkdirMode,
+    symlinkNodeModules: !noSymlinkNodeModulesMode,
     signKeyEnv: signKeyEnvArg,
     jsonMode,
     onCheckStart({ id, command, cwd }) {
@@ -516,6 +522,7 @@ function runUnifiedCheckCommand(dir) {
     const scopeRes = verifyDiffScope(dir, {
       lockPath: lockFileArg,
       baseRef: baseRefArg,
+      headRef: headRefArg,
       changedFiles: changedFilesArgs.length > 0 ? changedFilesArgs : null,
     });
     stages.push({ name: "diff_scope", ok: scopeRes.ok, message: scopeRes.message, result: scopeRes });
@@ -544,10 +551,12 @@ function runUnifiedCheckCommand(dir) {
       selectedChecks: selectedCheckArgs,
       evidencePath: evidenceFileArg,
       baseRef: baseRefArg,
+      headRef: headRefArg,
       commitOverride: commitArg,
       isolated: isolatedMode,
       workdir: workdirArg,
       keepWorkdir: keepWorkdirMode,
+      symlinkNodeModules: !noSymlinkNodeModulesMode,
       signKeyEnv: signKeyEnvArg,
       jsonMode,
       onCheckStart({ id, command, cwd }) {
@@ -832,14 +841,14 @@ Usage:
       Run a review command inside an OS-enforced read-only workspace
   npx @jj2084jj/orch-kit verify-env cleanup <ro-dir> [--json]
       Restore write bits and remove a prepared read-only review directory
-  npx @jj2084jj/orch-kit gate [dir] [--isolated | --workdir <dir>] [--keep-workdir] [--policy <file>] [--require <ids>] [--check <ids>] [--evidence <file>] [--sign-key-env <VAR>] [--base-ref <ref>] [--json]
-      Run Fail-Closed verification checks (optionally in a separate writable build directory with HMAC-signed evidence)
+  npx @jj2084jj/orch-kit gate [dir] [--isolated | --workdir <empty-dir>] [--no-symlink-node-modules] [--keep-workdir] [--policy <file>] [--require <ids>] [--check <ids>] [--evidence <file>] [--sign-key-env <VAR>] [--base-ref <ref>] [--head-ref <ref>] [--json]
+      Run Fail-Closed verification checks (optionally in a separate writable build copy with HMAC-signed evidence)
   npx @jj2084jj/orch-kit gate --verify-evidence <file1,file2> [--policy <file>] [--require <ids>] [--commit <sha>] [--require-signature] [--sign-key-env <VAR>] [--json]
       Verify merged CI/agent check evidence against required check IDs, commit SHA, and optional HMAC-SHA256 signature
   npx @jj2084jj/orch-kit gate --todo <report.md|report.json> [--lock <lock.json>] [--expect <N>] [--json]
       Verify 1:1 TODO completion (missing/duplicate IDs, blocked items, completion evidence)
-  npx @jj2084jj/orch-kit gate [dir] --diff-scope --lock <lock.json> [--base-ref <ref>] [--changed-files <f1,f2>] [--json]
-      Verify changed files stay within locked scopePaths and violate zero forbiddenPaths
+  npx @jj2084jj/orch-kit gate [dir] --diff-scope --lock <lock.json> [--base-ref <ref>] [--head-ref <ref>] [--changed-files <f1,f2>] [--json]
+      Verify changed files stay within locked scopePaths and violate zero forbiddenPaths (CI range via --base-ref + --head-ref; local combines committed + worktree)
   npx @jj2084jj/orch-kit gate --snapshot [dir]
       Save workspace SHA-256 snapshot for post-hoc change auditing
   npx @jj2084jj/orch-kit gate --audit-changes [dir]  (alias: --verify-readonly)

@@ -256,3 +256,92 @@ test("gate --workdir skips heavy build/cache directories (target, .next, .venv) 
   assert.equal(fs.existsSync(path.join(buildDir, "apps/web/.next")), false);
   assert.equal(fs.existsSync(path.join(buildDir, "services/api/.venv")), false);
 });
+
+
+test("gate --workdir and verify-env refuse non-empty user dirs, source ancestors, and unmarked cleanup targets", (t) => {
+  const parentDir = makeTempDir("orch-safe-parent-");
+  const srcDir = path.join(parentDir, "repo");
+  const nonEmptyWorkdir = path.join(parentDir, "existing-user-data");
+  const emptyWorkdir = path.join(parentDir, "empty-workdir");
+  t.after(() => fs.rmSync(parentDir, { recursive: true, force: true }));
+
+  fs.mkdirSync(srcDir, { recursive: true });
+  fs.mkdirSync(nonEmptyWorkdir, { recursive: true });
+  fs.mkdirSync(emptyWorkdir, { recursive: true });
+  fs.writeFileSync(path.join(nonEmptyWorkdir, "important.txt"), "do not delete\n");
+  fs.writeFileSync(
+    path.join(srcDir, "project.config.json"),
+    JSON.stringify({
+      name: "safe-workdir-test",
+      checks: { "app:ok": "node -e \"process.exit(0)\"" },
+    })
+  );
+
+  // 1. Non-empty --workdir MUST fail closed and preserve user files
+  const nonEmptyRes = runCli(["gate", srcDir, "--workdir", nonEmptyWorkdir, "--json"]);
+  assert.equal(nonEmptyRes.status, 1);
+  assert.match(parseJsonStdout(nonEmptyRes).message, /not empty/i);
+  assert.equal(
+    fs.readFileSync(path.join(nonEmptyWorkdir, "important.txt"), "utf8"),
+    "do not delete\n"
+  );
+
+  // 2. Parent/ancestor of sourceDir as --workdir MUST fail closed and preserve everything
+  const parentRes = runCli(["gate", srcDir, "--workdir", parentDir, "--json"]);
+  assert.equal(parentRes.status, 1);
+  assert.match(parseJsonStdout(parentRes).message, /parent or ancestor/i);
+  assert.ok(fs.existsSync(path.join(srcDir, "project.config.json")));
+
+  // 3. prepare-ro --out pointing to non-empty user dir MUST fail closed and preserve files
+  const roNonEmptyRes = runCli(["verify-env", "prepare-ro", srcDir, "--out", nonEmptyWorkdir, "--json"]);
+  assert.equal(roNonEmptyRes.status, 1);
+  assert.match(parseJsonStdout(roNonEmptyRes).message, /not empty/i);
+  assert.equal(
+    fs.readFileSync(path.join(nonEmptyWorkdir, "important.txt"), "utf8"),
+    "do not delete\n"
+  );
+
+  // 4. verify-env cleanup on a directory without .orch-kit-ro-view marker MUST refuse deletion
+  const badCleanupRes = runCli(["verify-env", "cleanup", nonEmptyWorkdir, "--json"]);
+  assert.equal(badCleanupRes.status, 1);
+  assert.match(parseJsonStdout(badCleanupRes).message, /marker/i);
+  assert.equal(
+    fs.readFileSync(path.join(nonEmptyWorkdir, "important.txt"), "utf8"),
+    "do not delete\n"
+  );
+
+  // 5. Existing EMPTY --workdir succeeds cleanly
+  const emptyRes = runCli(["gate", srcDir, "--workdir", emptyWorkdir, "--json"]);
+  assert.equal(emptyRes.status, 0, emptyRes.stderr);
+  assert.equal(parseJsonStdout(emptyRes).ok, true);
+});
+
+test("gate --workdir --no-symlink-node-modules avoids linking source node_modules", (t) => {
+  const srcDir = makeTempDir("orch-nosym-src-");
+  const buildDir = path.join(makeTempDir("orch-nosym-out-"), "work");
+  t.after(() => {
+    fs.rmSync(srcDir, { recursive: true, force: true });
+    fs.rmSync(path.dirname(buildDir), { recursive: true, force: true });
+  });
+
+  fs.mkdirSync(path.join(srcDir, "node_modules/fake-pkg"), { recursive: true });
+  fs.writeFileSync(path.join(srcDir, "node_modules/fake-pkg/index.js"), "module.exports = 1;\n");
+  fs.writeFileSync(
+    path.join(srcDir, "project.config.json"),
+    JSON.stringify({
+      name: "no-symlink-nm",
+      checks: { "app:ok": "node -e \"process.exit(0)\"" },
+    })
+  );
+
+  const res = runCli([
+    "gate",
+    srcDir,
+    "--workdir",
+    buildDir,
+    "--no-symlink-node-modules",
+    "--json",
+  ]);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fs.existsSync(path.join(buildDir, "node_modules")), false);
+});

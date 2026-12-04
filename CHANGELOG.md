@@ -34,8 +34,12 @@ All notable changes to `@jj2084jj/orch-kit` are documented in this file.
 - **Selective Skill Management & Diagnostics (`list`, `add`, `remove`, `doctor`, `lib/doctor.mjs`):**
   - Added shadcn-style `orch-kit list`, `orch-kit add <skills...>`, `orch-kit remove <skills...>`, and `orch-kit init --minimal | --skills <s1,s2>` backed by manifest `installedSkills` tracking so `update` only updates installed skills and never deletes unmanaged user skills.
   - Added `orch-kit doctor [--strict] [--json]` to diagnose manifest integrity, interrupted transactions, `.claude/skills` links, `project.config.json` checks, and local overrides in one command.
+- **Safety & Trust-Boundary Hardening (`lib/workspace.mjs`, `lib/todo.mjs`, `lib/gate.mjs`, `.github/workflows/ci.yml`):**
+  - Prevented `--workdir` and `verify-env prepare-ro --out` from ever deleting existing non-empty directories or source ancestor paths; added `.orch-kit-ro-view` marker verification to `verify-env cleanup` and `--no-symlink-node-modules` for stricter build copy isolation.
+  - Fixed `--diff-scope` consistency: explicit CI commit range (`--base-ref` + `--head-ref`) checks `base...head`, while local mode unions committed branch changes + working-tree changes so verdicts stay consistent before and after `git commit`.
+  - Removed predictable fallback signing keys from `.github/workflows/ci.yml` and switched PR verification to run the trusted base branch's policy and CLI verifier (`git archive origin/<base>`).
 - **Regression Test Suite (`tests/`):**
-  - 46 automated `node:test` regression tests covering install/update/recovery, selective `list`/`add`/`remove`, `doctor` & fail-fast unified `check`, `todo pr-table`, nested `references/deep.md` tracking, gate policies/HMAC-signed evidence, locked 1:1 TODOs + diff-scope fences, and read-only/heavy-cache-skipping build isolation.
+  - 49 automated `node:test` regression tests covering install/update/recovery, selective `list`/`add`/`remove`, `doctor` & fail-fast unified `check`, `todo pr-table`, nested `references/deep.md` tracking, gate policies/HMAC-signed evidence, locked 1:1 TODOs + consistent diff-scope fences, and non-destructive `--workdir`/read-only isolation.
 
 ### Changed
 - Unified all skills, rules, registry, templates, CLI output, and documentation to English.
