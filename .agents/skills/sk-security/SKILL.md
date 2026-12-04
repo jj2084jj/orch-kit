@@ -7,6 +7,6 @@ description: >-
 
 # 보안 적대적 감사 스킬 (`sk-security`)
 
-- **엄격한 읽기 전용:** 파일 수정 전면 금지(`skill-kit gate --verify-readonly` 대상).
+- **엄격한 읽기 전용:** 파일 수정 전면 금지(`orch-kit gate --verify-readonly` 대상).
 - **점검 축:** `.env`/API 키/토큰 노출 여부, SQL/셸/HTML/경로 주입, 최소 권한 위반, 미검증 외부 입력 신뢰 여부.
 - **정직한 판정:** 정적 검토로 확인 불가한 런타임/인프라 경계는 잔여 리스크로 명시한다.

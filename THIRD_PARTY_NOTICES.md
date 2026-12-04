@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`skill-kit` incorporates skill packaging standards and engineering workflow patterns inspired by:
+`orch-kit` incorporates skill packaging standards and engineering workflow patterns inspired by:
 
 1. **anthropics/skills** (https://github.com/anthropics/skills) — Apache License 2.0
    - `agentskills.io` `SKILL.md` frontmatter convention and `.claude-plugin/` marketplace layout.

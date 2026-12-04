@@ -1,11 +1,11 @@
 {
-  "name": "skill-kit",
+  "name": "orch-kit",
   "owner": {
     "name": "jj2084jj"
   },
   "plugins": [
     {
-      "name": "skill-kit",
+      "name": "orch-kit",
       "source": "./",
       "description": "Multi-agent orchestration kit (sk-* namespace, 1:1 TODO gate, CLI hard verifier, local-overrides safe update)."
     }

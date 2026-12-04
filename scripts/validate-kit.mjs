@@ -119,5 +119,5 @@ if (errors > 0) {
 }
 
 console.log(
-  `[PASS] skill-kit v1.2 엄격 검증 통과 (agentskills.io 스펙 + sk-* ${skillDirs.length}종 + Claude Plugin 스키마 + Fail-Closed)`
+  `[PASS] orch-kit v1.2 엄격 검증 통과 (agentskills.io 스펙 + sk-* ${skillDirs.length}종 + Claude Plugin 스키마 + Fail-Closed)`
 );

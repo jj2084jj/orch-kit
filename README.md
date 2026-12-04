@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>skill-kit</h1>
+<h1>orch-kit</h1>
 
 <p>
   <a href="#quick-start">quick start</a> ·
@@ -22,7 +22,7 @@
 
 **전 트랙 1:1 TODO 누락 방지 게이트** — Track 0/1/2 여부와 무관하게 2개 이상의 요청이 들어오면 착수 전 `[1..N]` 체크리스트를 고정하고, 완료 직전 원문과 전수 대조해 누락 0건을 보장합니다. [rules →](./.agents/rules/orchestration-core.md)
 
-**CLI 하드 게이트 & 읽기 전용 SHA-256 가드** — 프롬프트 약속에만 의존하지 않습니다. `skill-kit gate`가 `project.config.json`의 빌드·테스트를 실제 실행하고, `--snapshot` / `--verify-readonly`로 읽기 전용 에이전트의 파일 변조를 기계적으로 차단합니다. [cli →](./bin/cli.mjs)
+**CLI 하드 게이트 & 읽기 전용 SHA-256 가드** — 프롬프트 약속에만 의존하지 않습니다. `orch-kit gate`가 `project.config.json`의 빌드·테스트를 실제 실행하고, `--snapshot` / `--verify-readonly`로 읽기 전용 에이전트의 파일 변조를 기계적으로 차단합니다. [cli →](./bin/cli.mjs)
 
 **`sk-*` 네임스페이스 격리** — `sk-pm`, `sk-dev`, `sk-verifier`, `sk-retro` 등 모든 내장 스킬에 `sk-` 접두어를 적용해 `mattpocock/skills`, `anthropics/skills`와 함께 설치해도 충돌하지 않습니다.
 
@@ -34,13 +34,13 @@
 
 ~~~bash
 # 1. 새 프로젝트에 설치 (+ .resolved-registry.json 자동 생성)
-npx @jj2084jj/skill-kit init
+npx @jj2084jj/orch-kit init
 
 # 2. 규칙·스킬 최신화 (project.config.json 및 local-overrides 보존)
-npx @jj2084jj/skill-kit update
+npx @jj2084jj/orch-kit update
 
 # 3. 빌드·테스트 하드 게이트 실행
-npx @jj2084jj/skill-kit gate
+npx @jj2084jj/orch-kit gate
 ~~~
 
 ## external packs
@@ -57,7 +57,7 @@ npx skills@latest add mattpocock/skills
 ## architecture
 
 ~~~text
-skill-kit/
+orch-kit/
 ├── .claude-plugin/                  # Claude Code 플러그인 / 마켓플레이스 매니페스트
 ├── .agents/
 │   ├── orchestration/registry.json  # 역할·권한·위험도 트랙·1:1 TODO 게이트 SSOT

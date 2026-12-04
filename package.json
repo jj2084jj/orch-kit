@@ -1,11 +1,11 @@
 {
-  "name": "@jj2084jj/skill-kit",
+  "name": "@jj2084jj/orch-kit",
   "version": "1.1.0",
   "description": "Project-agnostic multi-agent orchestration kit with CLI hard gates, 1:1 TODO mapping, sk-* namespace isolation, and composable skills.",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "skill-kit": "./bin/cli.mjs"
+    "orch-kit": "bin/cli.mjs"
   },
   "files": [
     ".agents",
@@ -20,10 +20,17 @@
   "scripts": {
     "validate": "node scripts/validate-kit.mjs"
   },
-  "keywords": ["ai-agents", "orchestration", "agent-skills", "claude-code", "codex", "gemini"],
+  "keywords": [
+    "ai-agents",
+    "orchestration",
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "gemini"
+  ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/jj2084jj/skill-kit.git"
+    "url": "git+https://github.com/jj2084jj/orch-kit.git"
   },
   "publishConfig": {
     "access": "public"

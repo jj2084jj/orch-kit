@@ -263,7 +263,7 @@ function runGate(dir) {
       emitResult(false, {
         command: "gate --verify-readonly",
         message: "스냅샷이 없습니다.",
-        fix_hint: "먼저 `skill-kit gate --snapshot`을 실행하세요.",
+        fix_hint: "먼저 `orch-kit gate --snapshot`을 실행하세요.",
       });
     }
     const before = JSON.parse(fs.readFileSync(snapPath, "utf8"));
@@ -293,7 +293,7 @@ function runGate(dir) {
     emitResult(false, {
       command: "gate",
       message: `project.config.json을 찾을 수 없습니다: ${cfgPath}`,
-      fix_hint: "`npx @jj2084jj/skill-kit init`을 먼저 실행하세요.",
+      fix_hint: "`npx @jj2084jj/orch-kit init`을 먼저 실행하세요.",
     });
   }
 
@@ -346,7 +346,7 @@ function runGate(dir) {
     command: "gate",
     executed_count: executedCommands.length,
     executed: executedCommands,
-    message: `skill-kit 하드 게이트 통과 (실행된 검증 명령 ${executedCommands.length}개)`,
+    message: `orch-kit 하드 게이트 통과 (실행된 검증 명령 ${executedCommands.length}개)`,
   });
 }
 
@@ -354,7 +354,7 @@ if (cmd === "init") {
   if (!fs.existsSync(targetDir)) {
     emitResult(false, { command: "init", message: `대상 디렉토리가 없습니다: ${targetDir}` });
   }
-  if (!jsonMode) console.log(`==> skill-kit 설치: ${targetDir}`);
+  if (!jsonMode) console.log(`==> orch-kit 설치: ${targetDir}`);
   syncCoreAgents(targetDir);
   copyIfMissing(path.join(kitRoot, "templates/project.config.json"), path.join(targetDir, "project.config.json"), "project.config.json");
   copyIfMissing(path.join(kitRoot, "templates/AGENTS.md"), path.join(targetDir, "AGENTS.md"), "AGENTS.md");
@@ -365,7 +365,7 @@ if (cmd === "init") {
   if (!fs.existsSync(targetDir)) {
     emitResult(false, { command: "update", message: `대상 디렉토리가 없습니다: ${targetDir}` });
   }
-  if (!jsonMode) console.log(`==> skill-kit 업데이트 (local-overrides 보존, 좀비 sk-* 정리): ${targetDir}`);
+  if (!jsonMode) console.log(`==> orch-kit 업데이트 (local-overrides 보존, 좀비 sk-* 정리): ${targetDir}`);
   syncCoreAgents(targetDir);
   resolveRegistry(targetDir);
   emitResult(true, { command: "update", target: targetDir, message: "업데이트 완료!" });
@@ -376,14 +376,14 @@ if (cmd === "init") {
     stdio: "inherit",
   });
 } else {
-  console.log(`skill-kit v1.2 CLI
+  console.log(`orch-kit v1.2 CLI
 
 사용법:
-  npx @jj2084jj/skill-kit init [dir]                    새 프로젝트 설치 + AST 변수 치환
-  npx @jj2084jj/skill-kit update [dir]                  규칙·스킬 최신화 (좀비 sk-* 정리, local-overrides 보존)
-  npx @jj2084jj/skill-kit gate [dir] [--json]           빌드/테스트 Fail-Closed 하드 게이트
-  npx @jj2084jj/skill-kit gate --todo <file> [--json]   1:1 TODO 미완료 항목 차단 게이트
-  npx @jj2084jj/skill-kit gate --snapshot [dir]         읽기 전용 SHA-256 스냅샷 저장
-  npx @jj2084jj/skill-kit gate --verify-readonly [dir]  읽기 전용 무결성 검증
-  npx @jj2084jj/skill-kit validate                      agentskills.io 스펙 및 매니페스트 CI 검증`);
+  npx @jj2084jj/orch-kit init [dir]                    새 프로젝트 설치 + AST 변수 치환
+  npx @jj2084jj/orch-kit update [dir]                  규칙·스킬 최신화 (좀비 sk-* 정리, local-overrides 보존)
+  npx @jj2084jj/orch-kit gate [dir] [--json]           빌드/테스트 Fail-Closed 하드 게이트
+  npx @jj2084jj/orch-kit gate --todo <file> [--json]   1:1 TODO 미완료 항목 차단 게이트
+  npx @jj2084jj/orch-kit gate --snapshot [dir]         읽기 전용 SHA-256 스냅샷 저장
+  npx @jj2084jj/orch-kit gate --verify-readonly [dir]  읽기 전용 무결성 검증
+  npx @jj2084jj/orch-kit validate                      agentskills.io 스펙 및 매니페스트 CI 검증`);
 }
