@@ -55,7 +55,7 @@ All 10 built-in skills use the `sk-*` prefix so they coexist cleanly with extern
 | Category | Skill | Default Weight | On-Demand Deep Guide | Role |
 | :--- | :--- | :---: | :---: | :--- |
 | **User-invoked** | `sk-pm` | `standard` | `references/deep.md` | Risk-based track triage, skill weight routing, deep interview, DecisionGate, Fan-Out |
-| **User-invoked** | `sk-setup` | `standard` | — | Stack & command detection, `project.config.json` setup, `orch-kit doctor` verification |
+| **User-invoked** | `sk-setup` | `standard` | — | Stack detection, mandatory 1-round onboarding interview (3-OS CI, policy, signing), `project.config.json` & `doctor` setup |
 | **User-invoked** | `sk-arch` | `deep` | — | Shallow module & duplicated boundary detection for Deep Module refactoring |
 | **User-invoked** | `sk-retro` | `standard` | — | Post-session workflow retrospective and environment improvement proposals |
 | **Model-invoked** | `sk-dev` | `standard` | `references/deep.md` | DRY/facade implementation within locked `scope_paths` and `Forbidden:` boundaries |
