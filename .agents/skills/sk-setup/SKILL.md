@@ -1,12 +1,13 @@
 ---
 name: sk-setup
 description: >-
-  새 프로젝트에 orch-kit을 1회 초기화하는 설정 스킬(User-invoked).
-  스택·빌드/테스트 명령을 감지하고 project.config.json 및 .resolved-registry.json을 구성한다.
+  One-time project initialization skill for orch-kit (User-invoked). Detects
+  stacks and build/test commands to configure project.config.json and generate
+  .resolved-registry.json.
 ---
 
-# 프로젝트 초기 설정 (`sk-setup`)
+# Project Initial Setup (`sk-setup`)
 
-1. `Cargo.toml`, `package.json`, `pyproject.toml`, `go.mod`를 탐색해 `project.config.json`의 `stack`과 `checkCommand`/`testCommand`를 자동 감지한다.
-2. `screenshotTool`과 `design.provider`는 기본 `null`로 유지하고, Owner가 명시한 경우에만 활성화한다.
-3. 설정 저장 후 `npx @jj2084jj/orch-kit update`를 실행해 `.agents/.resolved-registry.json`을 생성하고, `npx @jj2084jj/orch-kit validate`로 통과를 확인한다.
+1. Inspect `Cargo.toml`, `package.json`, `pyproject.toml`, and `go.mod` to configure `stack.*.dir`, named `checks`, and `gate.requiredChecks` in `project.config.json`.
+2. Keep `screenshotTool` and `design.provider` set to `null` by default, enabling them only when explicitly requested by the Owner.
+3. After saving the configuration, run `npx @jj2084jj/orch-kit update` to generate `.agents/.resolved-registry.json`, and run `npx @jj2084jj/orch-kit doctor` to verify the project setup is healthy.

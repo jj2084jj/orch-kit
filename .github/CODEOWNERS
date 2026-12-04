@@ -1,0 +1,5 @@
+# Changes to merge-gate policies, project check definitions, and CI workflows require explicit owner review.
+/.orch-kit/ @jj2084jj
+/project.config.json @jj2084jj
+/.github/workflows/ @jj2084jj
+/.github/CODEOWNERS @jj2084jj

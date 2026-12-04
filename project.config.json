@@ -1,0 +1,27 @@
+{
+  "name": "orch-kit",
+  "checks": {
+    "kit:validate": {
+      "dir": ".",
+      "command": "npm run validate"
+    },
+    "kit:test": {
+      "dir": ".",
+      "command": "npm test"
+    }
+  },
+  "gate": {
+    "requiredChecks": ["kit:validate", "kit:test"]
+  },
+  "design": {
+    "provider": null,
+    "guidePath": null,
+    "style": null
+  },
+  "orchestration": {
+    "worktreeBase": "../.worktrees",
+    "branchPrefix": "feat/",
+    "screenshotTool": null,
+    "enforceOneToOneTodoMapping": true
+  }
+}

@@ -10,52 +10,69 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v1.1.0-0A2540?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v1.2.0-0A2540?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Namespace-sk--*-635BFF?style=flat-square" alt="Namespace" />
   <img src="https://img.shields.io/badge/Gate-CLI%20Hard%20Gate%20%2B%20SHA--256-007362?style=flat-square" alt="Hard Gate" />
   <img src="https://img.shields.io/badge/License-MIT-DF1B41?style=flat-square" alt="MIT" />
 </p>
 
-<p>어떤 프로젝트에든 바로 꽂아 쓰는 <strong>범용 멀티 에이전트 오케스트레이션 키트 입니다</strong></p>
+<p><strong>Project-agnostic multi-agent workflow skills and completion verification CLI</strong></p>
 
 </div>
 
-**전 트랙 1:1 TODO 누락 방지 게이트** 
-Track 0/1/2 여부와 무관하게 2개 이상의 요청이 들어오면 착수 전 `[1..N]` 체크리스트를 고정하고, 완료 직전 원문과 전수 대조해 누락 0건을 보장합니다. [rules →](./.agents/rules/orchestration-core.md)
+**All-Track 1:1 TODO Anti-Omission Gate**
+Whenever two or more requirements are requested (Track 0/1/2), lock a `[1..N]` checklist before starting and reconcile every item 1:1 against the original request before completion. [rules →](./.agents/rules/orchestration-core.md)
 
-**CLI 하드 게이트 & 읽기 전용 SHA-256 가드** 
-프롬프트 약속에만 의존하지 않습니다. `orch-kit gate`가 `project.config.json`의 빌드·테스트를 실제 실행하고, `--snapshot` / `--verify-readonly`로 읽기 전용 에이전트의 파일 변조를 기계적으로 차단합니다. [cli →](./bin/cli.mjs)
+**CLI Hard Gate, Isolated Builds & Read-Only Review Views**
+Don't rely on prompt promises alone. `orch-kit gate --isolated` runs required build and test checks in a separate writable directory (emitting commit-linked evidence JSON), `orch-kit verify-env` enforces OS-level read-only permissions for review passes, and `--snapshot` / `--audit-changes` audits workspace changes post-hoc. [cli →](./bin/cli.mjs)
 
-**`sk-*` 네임스페이스 격리** 
-`sk-pm`, `sk-dev`, `sk-verifier`, `sk-retro` 등 모든 내장 스킬에 `sk-` 접두어를 적용해 `mattpocock/skills`, `anthropics/skills`와 함께 설치해도 충돌하지 않습니다.
+**Manifest-Tracked Safe Install & Update**
+`init` and `update` track every managed file's path and SHA-256 hash in `.agents/.orch-kit-manifest.json`. Custom user `sk-*` skills, existing `.claude/skills/*` entries, and `.agents/local-overrides/` are preserved, modified managed files are reported as conflicts instead of silently overwritten, and interrupted updates recover cleanly via `.agents/.orch-kit-tx/`. [sync →](./lib/sync.mjs)
 
-**자동 변수 치환 & 안전한 업데이트** 
-`init` / `update` 시 `project.config.json`의 경로를 `.agents/.resolved-registry.json`에 자동 치환하며, `.agents/local-overrides/`는 업데이트 시에도 덮어쓰지 않고 보존합니다.
+**`sk-*` Namespace Isolation**
+All built-in skills (`sk-pm`, `sk-dev`, `sk-verifier`, `sk-retro`, etc.) use the `sk-` prefix so they coexist without collisions alongside `mattpocock/skills` and `anthropics/skills`.
 
-**위험도 기반 트랙 판정** 
-파일 개수가 아니라 DB 스키마·인증/보안·공개 API·결제 변경 여부로 Track 1과 Track 2를 판정해 불필요한 토큰 소모를 줄입니다.
+**Risk-Based Track Triage & 3-Tier Skill Weights (`light` / `standard` / `deep`)**
+Distinguishes Track 0/1/2 by high-risk boundaries rather than file count, and scales each skill's execution depth (`light` -> `standard` -> `deep`) with on-demand `references/deep.md` progressive disclosure so lightweight tasks don't burn heavy reasoning tokens.
 
 ## quick start
 
 ~~~bash
-# 1. 새 프로젝트에 설치 (+ .resolved-registry.json 자동 생성)
+# 1. Install all skills, a minimal subset, or cherry-pick skills (shadcn-style)
 npx @jj2084jj/orch-kit init
+npx @jj2084jj/orch-kit init --minimal
+npx @jj2084jj/orch-kit list
+npx @jj2084jj/orch-kit add sk-pm sk-dev sk-verifier
+npx @jj2084jj/orch-kit remove sk-arch
 
-# 2. 규칙·스킬 최신화 (project.config.json 및 local-overrides 보존)
+# 2. Diagnose setup health or preview/apply updates safely
+npx @jj2084jj/orch-kit doctor
+npx @jj2084jj/orch-kit update --dry-run
 npx @jj2084jj/orch-kit update
 
-# 3. 빌드·테스트 하드 게이트 실행
-npx @jj2084jj/orch-kit gate
+# 3. Lock requirements + scope fence before multi-item work & verify 1:1 completion + diff scope
+npx @jj2084jj/orch-kit todo lock --from todo-spec.md --out .agents/.todo-lock.json
+npx @jj2084jj/orch-kit gate --todo todo-report.md --lock .agents/.todo-lock.json
+npx @jj2084jj/orch-kit gate --diff-scope --lock .agents/.todo-lock.json
+
+# 4. One-command unified verification (doctor -> todo -> diff-scope -> isolated gate with HMAC-signed evidence)
+ORCH_KIT_SIGNING_KEY="$SIGNING_KEY" npx @jj2084jj/orch-kit check --isolated --policy .orch-kit/gate-policy.json --lock .agents/.todo-lock.json --todo todo-report.md --diff-scope --evidence .agents/.gate-evidence.json --sign-key-env ORCH_KIT_SIGNING_KEY
+
+# 5. Run read-only review checks in an OS-enforced read-only workspace view
+npx @jj2084jj/orch-kit verify-env run-ro . --cmd "ls -la"
+
+# 6. Verify signed evidence in CI merge gate (supports multiple parallel job artifacts)
+ORCH_KIT_SIGNING_KEY="$SIGNING_KEY" npx @jj2084jj/orch-kit gate --verify-evidence .agents/.gate-evidence.json --policy .orch-kit/gate-policy.json --commit "$GITHUB_SHA" --require-signature
 ~~~
 
 ## external packs
 
 ~~~bash
-# Anthropic 공식 스킬팩 (Apache 2.0)
+# Anthropic official skills (Apache 2.0)
 /plugin marketplace add anthropics/skills
 /plugin install document-skills@anthropic-agent-skills
 
-# Matt Pocock 엔지니어링 스킬팩 (MIT)
+# Matt Pocock engineering skills (MIT)
 npx skills@latest add mattpocock/skills
 ~~~
 
@@ -63,23 +80,25 @@ npx skills@latest add mattpocock/skills
 
 ~~~text
 orch-kit/
-├── .claude-plugin/                  # Claude Code 플러그인 / 마켓플레이스 매니페스트
+├── .claude-plugin/                  # Claude Code plugin & marketplace manifests
 ├── .agents/
-│   ├── orchestration/registry.json  # 역할·권한·위험도 트랙·1:1 TODO 게이트 SSOT
-│   ├── rules/orchestration-core.md  # 전 에이전트 공통 규칙
-│   ├── local-overrides/             # 프로젝트별 커스텀 오버라이드 (update 시 보존)
-│   └── skills/                      # User-invoked 4종 + Model-invoked 6종 (sk-*)
-├── bin/cli.mjs                      # init / update / gate (--snapshot, --verify-readonly) / validate
-├── templates/                       # project.config.json (외부 도구 null 중립), AGENTS.md, CLAUDE.md
-└── scripts/                         # install.sh, validate-kit.mjs
+│   ├── orchestration/registry.json  # Roles, skill weight profiles, and CLI gate contract
+│   ├── rules/orchestration-core.md  # Minimal cross-agent invariants
+│   ├── local-overrides/             # Project-specific overrides (always preserved on update)
+│   └── skills/                      # 4 User-invoked + 6 Model-invoked skills (sk-*) + references/deep.md
+├── bin/cli.mjs                      # init / list / add / remove / update / doctor / check / todo / verify-env / gate / validate
+├── lib/                             # manifest, sync, gate, todo, workspace, doctor modules
+├── templates/                       # project.config.json, AGENTS.md, CLAUDE.md
+├── scripts/                         # validate-kit.mjs
+└── tests/                           # Regression test suite (npm test)
 ~~~
 
 ## skills
 
-| 분류 | 스킬 | 핵심 역할 |
+| Category | Skill | Role |
 | :--- | :--- | :--- |
-| **User-invoked** | `sk-pm` | 위험도 트랙 판정, 1:1 TODO 매핑, DecisionGate, Fan-Out 총괄 |
-| **User-invoked** | `sk-setup` | 스택·명령어 자동 감지 및 `project.config.json` 초기화 |
-| **User-invoked** | `sk-arch` | 얕은 모듈·중복 경계 점검 및 Deep Module 개선안 도출 |
-| **User-invoked** | `sk-retro` | 세션 종료 후 에이전트 환경 회고 및 개선 제안 |
-| **Model-invoked** | `sk-dev`, `sk-qa`, `sk-verifier`, `sk-security`, `sk-reflector`, `sk-pr` | 구현·TDD·읽기 전용 검증/보안/성찰·표준 PR |
+| **User-invoked** | `sk-pm` | Risk-based track triage, 1:1 TODO mapping, DecisionGate, Fan-Out coordination |
+| **User-invoked** | `sk-setup` | Stack & command auto-detection and `project.config.json` initialization |
+| **User-invoked** | `sk-arch` | Shallow module & duplicated boundary detection for Deep Module refactoring |
+| **User-invoked** | `sk-retro` | Post-session workflow retrospective and environment improvement proposals |
+| **Model-invoked** | `sk-dev`, `sk-qa`, `sk-verifier`, `sk-security`, `sk-reflector`, `sk-pr` | Implementation, TDD, read-only verification/security/reflection, and PR reporting |

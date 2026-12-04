@@ -1,12 +1,17 @@
 ---
 name: sk-security
 description: >-
-  엄격한 읽기 전용 보안 적대적 감사 스킬(Model-invoked). 신뢰 경계, 비밀 누출,
-  권한 상승, 외부 입력 주입 및 의존성 취약점을 점검한다.
+  Read-only adversarial security audit skill (Model-invoked) with
+  light/standard/deep depth. Audits secrets, injection, privilege escalation,
+  and trust boundaries inside a read-only view.
 ---
 
-# 보안 적대적 감사 스킬 (`sk-security`)
+# Adversarial Security Audit Skill (`sk-security`)
 
-- **엄격한 읽기 전용:** 파일 수정 전면 금지(`orch-kit gate --verify-readonly` 대상).
-- **점검 축:** `.env`/API 키/토큰 노출 여부, SQL/셸/HTML/경로 주입, 최소 권한 위반, 미검증 외부 입력 신뢰 여부.
-- **정직한 판정:** 정적 검토로 확인 불가한 런타임/인프라 경계는 잔여 리스크로 명시한다.
+## Execution Depth
+- **`light`:** Fast diff-only scan for exposed secrets (`.env`, API keys, tokens) and obvious command/SQL/HTML/path injection.
+- **`standard` (default):** Review changed files for input validation, least-privilege checks, path traversal, and unsafe dependency additions.
+- **`deep`:** Read `references/deep.md` before starting the audit.
+
+## Auto-Escalation
+Escalate to `deep` immediately if changes touch authentication, authorization, cryptography, policy files, CI workflows, or untrusted input parsers.

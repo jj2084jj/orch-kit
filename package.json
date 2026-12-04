@@ -1,6 +1,6 @@
 {
   "name": "@jj2084jj/orch-kit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Project-agnostic multi-agent orchestration kit with CLI hard gates, 1:1 TODO mapping, sk-* namespace isolation, and composable skills.",
   "type": "module",
   "license": "MIT",
@@ -8,16 +8,22 @@
     "orch-kit": "bin/cli.mjs"
   },
   "files": [
-    ".agents",
+    ".agents/local-overrides",
+    ".agents/orchestration",
+    ".agents/rules",
+    ".agents/skills",
     ".claude-plugin",
     "bin",
+    "lib",
     "scripts",
     "templates",
     "LICENSE",
     "README.md",
+    "CHANGELOG.md",
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
+    "test": "node --test tests/*.test.mjs",
     "validate": "node scripts/validate-kit.mjs"
   },
   "keywords": [

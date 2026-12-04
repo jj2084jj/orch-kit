@@ -2,17 +2,28 @@
   "name": "my-project",
   "stack": {
     "backend": {
-      "dir": "backend",
-      "checkCommand": "cargo check",
-      "testCommand": "cargo test",
-      "lintCommand": null
+      "dir": "backend"
     },
     "frontend": {
-      "dir": "frontend",
-      "checkCommand": "npm run build",
-      "testCommand": null,
-      "lintCommand": null
+      "dir": "frontend"
     }
+  },
+  "checks": {
+    "backend:check": {
+      "dir": "backend",
+      "command": "cargo check"
+    },
+    "backend:test": {
+      "dir": "backend",
+      "command": "cargo test"
+    },
+    "frontend:check": {
+      "dir": "frontend",
+      "command": "npm run build"
+    }
+  },
+  "gate": {
+    "requiredChecks": ["backend:check", "backend:test", "frontend:check"]
   },
   "docs": {
     "root": "docs",

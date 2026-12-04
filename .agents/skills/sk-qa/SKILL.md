@@ -1,11 +1,16 @@
 ---
 name: sk-qa
 description: >-
-  실패 테스트 우선(Red-Green-Refactor) TDD 및 경계값·회귀 시나리오 검증 스킬(Model-invoked).
+  Behavior-first (Red-Green-Refactor) TDD and boundary/regression verification
+  skill (Model-invoked) with light/standard/deep depth profiles.
 ---
 
-# QA & TDD 스킬 (`sk-qa`)
+# QA & Behavior-First TDD Skill (`sk-qa`)
 
-1. 구현 전 실패하는 최소 재현 테스트(Red)를 먼저 작성하고 구현 후 통과(Green)를 확인한다.
-2. 빈 입력, 동시성 경합, 오프라인 폴백, 권한 거부 경로를 반드시 검증한다.
-3. 실행 불가 항목은 통과로 표기하지 않고 미검증 목록으로 분리하며, 테스트 통과를 위해 프로덕션 보안 규칙을 약화시키지 않는다.
+## Execution Depth
+- **`light`:** Run or add one minimal targeted reproduction/regression check for the changed behavior.
+- **`standard` (default):** Translate locked acceptance criteria or bug reproductions into minimal failing behavior/contract tests (Red) before implementation, asserting observable I/O and exit codes, then verify Green.
+- **`deep`:** Read `references/deep.md` before writing tests.
+
+## Invariants
+Never report unexecuted checks as passing, and never weaken production security rules to make tests pass.
