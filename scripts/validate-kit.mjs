@@ -97,7 +97,7 @@ for (const dir of skillDirs) {
   if (lines.length > 500) {
     fail(`SKILL.md exceeds 500-line limit (${lines.length} lines): ${dir}/SKILL.md`);
   }
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) {
     fail(`Missing YAML frontmatter: ${dir}/SKILL.md`);
     continue;
