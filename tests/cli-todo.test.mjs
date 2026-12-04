@@ -1,0 +1,413 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { makeTempDir, parseJsonStdout, runCli } from "./helpers.mjs";
+
+function writeFiveItemSpec(dir) {
+  const specPath = path.join(dir, "spec.md");
+  fs.writeFileSync(
+    specPath,
+    [
+      "- [ ] [1] Preserve user sk-* skills | acceptance: sk-personal survives update | scope: lib/sync.mjs",
+      "- [ ] [2] Add per-skill Claude links | acceptance: existing .claude/skills preserved | scope: lib/sync.mjs",
+      "- [ ] [3] Enforce required check IDs | acceptance: missing check fails gate | scope: lib/gate.mjs",
+      "- [ ] [4] Emit commit-linked evidence | acceptance: evidence JSON includes commit SHA | scope: lib/gate.mjs",
+      "- [ ] [5] Verify locked 1:1 TODOs | acceptance: missing or blocked item fails gate | scope: lib/todo.mjs",
+      "",
+    ].join("\n")
+  );
+  return specPath;
+}
+
+test("todo lock creates valid contract from Markdown and rejects invalid/duplicate specs", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const specPath = writeFiveItemSpec(dir);
+  const reqPath = path.join(dir, "request.txt");
+  fs.writeFileSync(reqPath, "Implement items 1 through 5.\n");
+  const lockPath = path.join(dir, ".agents/.todo-lock.json");
+
+  const okRes = runCli([
+    "todo",
+    "lock",
+    "--from",
+    specPath,
+    "--out",
+    lockPath,
+    "--request-file",
+    reqPath,
+    "--json",
+  ]);
+  assert.equal(okRes.status, 0, okRes.stderr);
+  const okPayload = parseJsonStdout(okRes);
+  assert.equal(okPayload.ok, true);
+  assert.equal(okPayload.expected_count, 5);
+  assert.deepEqual(okPayload.ids, ["1", "2", "3", "4", "5"]);
+  assert.ok(okPayload.request_digest);
+
+  // Duplicate IDs rejected
+  const dupSpec = path.join(dir, "dup.md");
+  fs.writeFileSync(
+    dupSpec,
+    "- [ ] [1] First | acceptance: a\n- [ ] [1] Duplicate | acceptance: b\n"
+  );
+  const dupRes = runCli(["todo", "lock", "--from", dupSpec, "--out", lockPath, "--json"]);
+  assert.equal(dupRes.status, 1);
+  assert.deepEqual(parseJsonStdout(dupRes).duplicate_ids, ["1"]);
+
+  // Missing acceptance criteria rejected
+  const noAccSpec = path.join(dir, "no-acc.md");
+  fs.writeFileSync(noAccSpec, "- [ ] [1] Missing acceptance criteria\n");
+  const noAccRes = runCli(["todo", "lock", "--from", noAccSpec, "--out", lockPath, "--json"]);
+  assert.equal(noAccRes.status, 1);
+  assert.equal(parseJsonStdout(noAccRes).invalid_items.length, 1);
+});
+
+test("gate --todo --lock fails when 4 of 5 locked requirements are reported", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const specPath = writeFiveItemSpec(dir);
+  const lockPath = path.join(dir, "lock.json");
+  assert.equal(
+    runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status,
+    0
+  );
+
+  const reportPath = path.join(dir, "report-4.md");
+  fs.writeFileSync(
+    reportPath,
+    [
+      "- [x] [1] Preserve user sk-* skills | evidence: lib/sync.mjs + tests/cli-sync.test.mjs",
+      "- [x] [2] Add per-skill Claude links | evidence: lib/sync.mjs + tests/cli-sync.test.mjs",
+      "- [x] [3] Enforce required check IDs | evidence: lib/gate.mjs + tests/cli-gate.test.mjs",
+      "- [x] [4] Emit commit-linked evidence | evidence: lib/gate.mjs + tests/cli-gate.test.mjs",
+      "",
+    ].join("\n")
+  );
+
+  const res = runCli(["gate", "--todo", reportPath, "--lock", lockPath, "--json"]);
+  assert.equal(res.status, 1);
+  const payload = parseJsonStdout(res);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.lock_verified, true);
+  assert.deepEqual(payload.missing_ids, ["5"]);
+});
+
+test("gate --todo --lock fails overall completion when all 5 are recorded but one is blocked", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const specPath = writeFiveItemSpec(dir);
+  const lockPath = path.join(dir, "lock.json");
+  assert.equal(
+    runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status,
+    0
+  );
+
+  const blockedReport = path.join(dir, "report-blocked.md");
+  fs.writeFileSync(
+    blockedReport,
+    [
+      "- [x] [1] Preserve user sk-* skills | evidence: lib/sync.mjs",
+      "- [x] [2] Add per-skill Claude links | evidence: lib/sync.mjs",
+      "- [x] [3] Enforce required check IDs | evidence: lib/gate.mjs",
+      "- [x] [4] Emit commit-linked evidence | evidence: lib/gate.mjs",
+      "- [!] [5] Verify locked 1:1 TODOs | blocked: Waiting for schema approval",
+      "",
+    ].join("\n")
+  );
+
+  const res = runCli(["gate", "--todo", blockedReport, "--lock", lockPath, "--json"]);
+  assert.equal(res.status, 1);
+  const payload = parseJsonStdout(res);
+  assert.equal(payload.ok, false);
+  assert.deepEqual(payload.blocked_ids, ["5"]);
+
+  // Even marking [x] alongside a blocked annotation must fail
+  const disguisedBlocked = path.join(dir, "report-disguised-blocked.md");
+  fs.writeFileSync(
+    disguisedBlocked,
+    [
+      "- [x] [1] Item 1 | evidence: lib/sync.mjs",
+      "- [x] [2] Item 2 | evidence: lib/sync.mjs",
+      "- [x] [3] Item 3 | evidence: lib/gate.mjs",
+      "- [x] [4] Item 4 | evidence: lib/gate.mjs",
+      "- [x] [5] Item 5 | blocked: Deferred to next sprint",
+      "",
+    ].join("\n")
+  );
+  const res2 = runCli(["gate", "--todo", disguisedBlocked, "--lock", lockPath, "--json"]);
+  assert.equal(res2.status, 1);
+  assert.deepEqual(parseJsonStdout(res2).blocked_ids, ["5"]);
+});
+
+test("gate --todo --lock rejects duplicate IDs, unexpected IDs, and missing/placeholder evidence", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const specPath = writeFiveItemSpec(dir);
+  const lockPath = path.join(dir, "lock.json");
+  assert.equal(
+    runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status,
+    0
+  );
+
+  // Duplicate + unexpected ID
+  const dupReport = path.join(dir, "dup-report.md");
+  fs.writeFileSync(
+    dupReport,
+    [
+      "- [x] [1] Item 1 | evidence: lib/sync.mjs",
+      "- [x] [2] Item 2 | evidence: lib/sync.mjs",
+      "- [x] [2] Item 2 again | evidence: lib/sync.mjs",
+      "- [x] [3] Item 3 | evidence: lib/gate.mjs",
+      "- [x] [4] Item 4 | evidence: lib/gate.mjs",
+      "- [x] [5] Item 5 | evidence: lib/todo.mjs",
+      "- [x] [99] Extra unregistered item | evidence: fake.mjs",
+      "",
+    ].join("\n")
+  );
+  const dupRes = runCli(["gate", "--todo", dupReport, "--lock", lockPath, "--json"]);
+  assert.equal(dupRes.status, 1);
+  const dupPayload = parseJsonStdout(dupRes);
+  assert.deepEqual(dupPayload.duplicate_ids, ["2"]);
+  assert.deepEqual(dupPayload.unexpected_ids, ["99"]);
+
+  // Missing and placeholder evidence
+  const weakEvidence = path.join(dir, "weak-evidence.md");
+  fs.writeFileSync(
+    weakEvidence,
+    [
+      "- [x] [1] Item 1 | evidence: lib/sync.mjs",
+      "- [x] [2] Item 2",
+      "- [x] [3] Item 3 | evidence: TBD",
+      "- [x] [4] Item 4 | evidence: N/A",
+      "- [x] [5] Item 5 | evidence: lib/todo.mjs",
+      "",
+    ].join("\n")
+  );
+  const evRes = runCli(["gate", "--todo", weakEvidence, "--lock", lockPath, "--json"]);
+  assert.equal(evRes.status, 1);
+  assert.deepEqual(parseJsonStdout(evRes).missing_evidence_ids, ["2", "3", "4"]);
+});
+
+test("gate --todo --lock passes for complete Markdown and JSON reports with 1:1 reconciliation", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const specPath = writeFiveItemSpec(dir);
+  const lockPath = path.join(dir, "lock.json");
+  assert.equal(
+    runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status,
+    0
+  );
+
+  // Markdown report (supports both inline pipe evidence and indented child bullet evidence)
+  const mdReport = path.join(dir, "complete.md");
+  fs.writeFileSync(
+    mdReport,
+    [
+      "- [x] [1] Preserve user sk-* skills | evidence: lib/sync.mjs (tests/cli-sync.test.mjs passed)",
+      "- [x] [2] Add per-skill Claude links",
+      "  - evidence: lib/sync.mjs per-skill symlink + copy fallback verified",
+      "- [x] [3] Enforce required check IDs | evidence: lib/gate.mjs + tests/cli-gate.test.mjs",
+      "- [x] [4] Emit commit-linked evidence | evidence: lib/gate.mjs writes commit SHA JSON",
+      "- [x] [5] Verify locked 1:1 TODOs | evidence: lib/todo.mjs + tests/cli-todo.test.mjs",
+      "",
+    ].join("\n")
+  );
+  const mdRes = runCli(["gate", "--todo", mdReport, "--lock", lockPath, "--json"]);
+  assert.equal(mdRes.status, 0, mdRes.stderr);
+  const mdPayload = parseJsonStdout(mdRes);
+  assert.equal(mdPayload.ok, true);
+  assert.equal(mdPayload.lock_verified, true);
+  assert.equal(mdPayload.checked_count, 5);
+  assert.equal(mdPayload.reconciliation.length, 5);
+  assert.equal(mdPayload.reconciliation[1].id, "2");
+  assert.match(mdPayload.reconciliation[1].evidence, /per-skill symlink/);
+
+  // JSON report
+  const jsonReport = path.join(dir, "complete.json");
+  fs.writeFileSync(
+    jsonReport,
+    JSON.stringify({
+      schemaVersion: 1,
+      items: [
+        { id: "1", status: "done", evidence: "lib/sync.mjs passed" },
+        { id: "2", status: "done", evidence: "lib/sync.mjs claude links passed" },
+        { id: "3", status: "done", evidence: "lib/gate.mjs policy checks passed" },
+        { id: "4", status: "done", evidence: "lib/gate.mjs evidence passed" },
+        { id: "5", status: "done", evidence: "lib/todo.mjs lock verification passed" },
+      ],
+    })
+  );
+  const jsonRes = runCli(["gate", "--todo", jsonReport, "--lock", lockPath, "--json"]);
+  assert.equal(jsonRes.status, 0, jsonRes.stderr);
+  const jsonPayload = parseJsonStdout(jsonRes);
+  assert.equal(jsonPayload.ok, true);
+  assert.equal(jsonPayload.checked_count, 5);
+});
+
+test("unlocked gate --todo still blocks duplicates, blocked items, and --expect count mismatch", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const report = path.join(dir, "unlocked.md");
+  fs.writeFileSync(report, "- [x] [1] One\n- [x] [2] Two\n");
+
+  const mismatchRes = runCli(["gate", "--todo", report, "--expect", "5", "--json"]);
+  assert.equal(mismatchRes.status, 1);
+
+  const matchRes = runCli(["gate", "--todo", report, "--expect", "2", "--json"]);
+  assert.equal(matchRes.status, 0, matchRes.stderr);
+  assert.equal(parseJsonStdout(matchRes).lock_verified, false);
+});
+
+
+test("todo lock captures Non-Goal and Forbidden scope fences and gate --diff-scope enforces them", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const specPath = path.join(dir, "fenced-spec.md");
+  fs.writeFileSync(
+    specPath,
+    [
+      "Non-Goal: Do not refactor CLI argument parsing",
+      "Forbidden: .orch-kit/**, .github/workflows/**, lib/manifest.mjs",
+      "- [ ] [1] Update sync logic | acceptance: user skills preserved | scope: lib/sync.mjs, tests/*.test.mjs",
+      "- [ ] [2] Update docs | acceptance: README updated | scope: README.md",
+      "",
+    ].join("\n")
+  );
+  const lockPath = path.join(dir, "lock.json");
+
+  const lockRes = runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]);
+  assert.equal(lockRes.status, 0, lockRes.stderr);
+  const lockPayload = parseJsonStdout(lockRes);
+  assert.deepEqual(lockPayload.non_goals, ["Do not refactor CLI argument parsing"]);
+  assert.deepEqual(lockPayload.forbidden_paths, [
+    ".orch-kit/**",
+    ".github/workflows/**",
+    "lib/manifest.mjs",
+  ]);
+  assert.deepEqual(lockPayload.allowed_paths, ["lib/sync.mjs", "tests/*.test.mjs", "README.md"]);
+
+  // 1. All changed files inside locked scope -> PASS
+  const passRes = runCli([
+    "gate",
+    dir,
+    "--diff-scope",
+    "--lock",
+    lockPath,
+    "--changed-files",
+    "lib/sync.mjs,tests/cli-sync.test.mjs,README.md",
+    "--json",
+  ]);
+  assert.equal(passRes.status, 0, passRes.stderr);
+  const passPayload = parseJsonStdout(passRes);
+  assert.equal(passPayload.ok, true);
+  assert.equal(passPayload.changed_count, 3);
+
+  // 2. Out-of-scope file modified -> FAIL
+  const oosRes = runCli([
+    "gate",
+    dir,
+    "--diff-scope",
+    "--lock",
+    lockPath,
+    "--changed-files",
+    "lib/sync.mjs,bin/cli.mjs",
+    "--json",
+  ]);
+  assert.equal(oosRes.status, 1);
+  const oosPayload = parseJsonStdout(oosRes);
+  assert.equal(oosPayload.ok, false);
+  assert.deepEqual(oosPayload.out_of_scope_files, ["bin/cli.mjs"]);
+
+  // 3. Forbidden file modified -> FAIL with forbidden_violations
+  const forbRes = runCli([
+    "gate",
+    dir,
+    "--diff-scope",
+    "--lock",
+    lockPath,
+    "--changed-files",
+    "lib/sync.mjs,.orch-kit/gate-policy.json,lib/manifest.mjs",
+    "--json",
+  ]);
+  assert.equal(forbRes.status, 1);
+  const forbPayload = parseJsonStdout(forbRes);
+  assert.equal(forbPayload.ok, false);
+  assert.deepEqual(
+    forbPayload.forbidden_violations.map((v) => v.file),
+    [".orch-kit/gate-policy.json", "lib/manifest.mjs"]
+  );
+});
+
+test("gate --diff-scope prioritizes forbiddenPaths over broad allowedPaths and fails closed on unconstrained lock", (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  // Broad allowedPaths ("**") must still be blocked by forbiddenPaths
+  const jsonSpec = path.join(dir, "broad-spec.json");
+  fs.writeFileSync(
+    jsonSpec,
+    JSON.stringify({
+      allowedPaths: ["**"],
+      forbiddenPaths: ["secrets/**"],
+      items: [{ id: "1", summary: "Safe edit", acceptance: "Secrets untouched" }],
+    })
+  );
+  const broadLock = path.join(dir, "broad-lock.json");
+  assert.equal(
+    runCli(["todo", "lock", "--from", jsonSpec, "--out", broadLock, "--json"]).status,
+    0
+  );
+
+  const blockedRes = runCli([
+    "gate",
+    dir,
+    "--diff-scope",
+    "--lock",
+    broadLock,
+    "--changed-files",
+    "src/app.js,secrets/prod.env",
+    "--json",
+  ]);
+  assert.equal(blockedRes.status, 1);
+  assert.deepEqual(
+    parseJsonStdout(blockedRes).forbidden_violations.map((v) => v.file),
+    ["secrets/prod.env"]
+  );
+
+  // Unconstrained lock (no scopePaths and no forbiddenPaths) fails closed
+  const emptyScopeSpec = path.join(dir, "unconstrained.json");
+  fs.writeFileSync(
+    emptyScopeSpec,
+    JSON.stringify({
+      items: [{ id: "1", summary: "No scope", acceptance: "done" }],
+    })
+  );
+  const unconstrainedLock = path.join(dir, "unconstrained-lock.json");
+  assert.equal(
+    runCli(["todo", "lock", "--from", emptyScopeSpec, "--out", unconstrainedLock, "--json"])
+      .status,
+    0
+  );
+
+  const failClosedRes = runCli([
+    "gate",
+    dir,
+    "--diff-scope",
+    "--lock",
+    unconstrainedLock,
+    "--changed-files",
+    "anything.js",
+    "--json",
+  ]);
+  assert.equal(failClosedRes.status, 1);
+  assert.match(parseJsonStdout(failClosedRes).message, /no scopePaths or forbiddenPaths/);
+});

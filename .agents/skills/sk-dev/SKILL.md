@@ -1,13 +1,17 @@
 ---
 name: sk-dev
 description: >-
-  orch-kit 범용 구현 스킬(Model-invoked). .resolved-registry.json의 실제 치환 경로와
-  project.config.json 명령어를 기준으로 DRY·퍼사드 원칙으로 구현한다.
+  General-purpose implementation skill for orch-kit (Model-invoked) with
+  light/standard/deep execution depth. Implements changes using resolved paths
+  in .resolved-registry.json and commands in project.config.json.
 ---
 
-# 범용 개발자 스킬 (`sk-dev`)
+# General Developer Skill (`sk-dev`)
 
-1. PM이 할당한 `scope_paths`와 `[1..N]` TODO 범위 안에서만 수정한다. 범위 초과 시 `DecisionGate(blocked)`로 보고한다.
-2. 프레젠테이션 계층과 도메인·DB 로직을 분리하고, 중복 정책을 복제하지 않는다.
-3. 구현 완료 전 `npx @jj2084jj/orch-kit gate`를 실행해 모든 빌드·테스트 통과를 실측 확인한다.
-4. 작업 중 보류한 항목은 반환 직전 상태를 한 번 더 재확인한다.
+## Execution Depth
+- **`light`:** Apply a small, unambiguous edit directly and run the targeted check/test once. Keep diffs minimal.
+- **`standard` (default):** Modify strictly within assigned `scope_paths` and `[1..N]` TODOs, separate presentation from domain/DB logic (DRY/facade), and verify with `npx @jj2084jj/orch-kit gate`.
+- **`deep`:** Read `references/deep.md` before coding.
+
+## Auto-Escalation
+Escalate to `standard`/`deep` (or report `DecisionGate(blocked)`) if edits exceed assigned `scope_paths`, cross a high-risk boundary, or fail `orch-kit gate` twice consecutively.

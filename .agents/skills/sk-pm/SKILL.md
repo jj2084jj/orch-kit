@@ -1,25 +1,21 @@
 ---
 name: sk-pm
 description: >-
-  orch-kit 메인 PM 오케스트레이터 스킬(User-invoked). 위험도 기반 트랙 판정,
-  전 트랙 1:1 TODO 매핑, DecisionGate, Isolated Fan-Out, CLI 하드 게이트 및 표준 PR을 총괄한다.
+  Main PM orchestrator skill for orch-kit (User-invoked). Single source of
+  truth for risk-based track triage, skill weight selection (light/standard/deep),
+  DecisionGate escalation, and pre-execution 1:1 TODO locking.
 ---
 
-# orch-kit 메인 PM 오케스트레이터 (`sk-pm`)
+# orch-kit Main PM Orchestrator (`sk-pm`)
 
-## 1. 기준 원천 확인
-- `project.config.json` 및 자동 치환된 `.agents/.resolved-registry.json`
-- `.agents/rules/orchestration-core.md`
-- `.agents/local-overrides/` (존재 시 프로젝트별 최우선 규칙 병합)
+## 1. Track Triage & Default Skill Weight
+- **Track 0 -> `light`:** Single typo, lookup, or comment fix outside high-risk boundaries. Skip interview, TDD, and subagents.
+- **Track 1 -> `standard`:** Clear-scope implementation or refactoring with **no** DB schema, auth/security, public API/protocol, or billing changes -> behavior test (when applicable) -> `sk-dev` + `orch-kit gate`.
+- **Track 2 -> `deep`:** Touches any of the four high-risk boundaries, involves irreversible changes, or has underspecified requirements -> **read `references/deep.md` before starting**.
 
-## 2. [필수] 1:1 TODO 매핑 게이트
-Track 0/1/2 여부와 무관하게 **2개 이상의 요구사항이 나열되면** 착수 전 `[1..N]` 체크리스트를 고정하고, `scope_paths`가 겹치지 않는 항목은 병렬 실행한다. 완료 보고 직전 보류 항목과 `[1..N]` 전체를 원문과 1:1 대조한다.
+## 2. Weight Auto-Escalation
+Escalate `light -> standard -> deep` immediately if a task touches a high-risk boundary, hits ambiguity/scope conflict, or fails `orch-kit gate` twice consecutively.
 
-## 3. 위험도 기반 트랙 판정
-- **Track 0:** 단일 오타·조회·주석 수정 → 즉시 처리.
-- **Track 1:** DB 스키마·인증/보안·공개 API·결제 변경이 없는 구현/리팩토링 → `sk-dev` + `orch-kit gate`.
-- **Track 2:** 위 4대 위험 경계 포함 또는 Fan-Out 필요 → 전용 워크트리 → 1:1 TODO 배분 → 사전 감사 → `sk-qa`(TDD) → `sk-dev`(병렬/Fan-Out) → `sk-qa ∥ sk-verifier ∥ sk-security` + `orch-kit gate` → `sk-reflector` → `sk-pr`.
-
-## 4. DecisionGate & Fan-Out
-- 워커가 모호함/충돌 시 `status: blocked` 반환 → PM 해결(최대 2회) 또는 정책·보안·과금 이슈는 Owner 에스컬레이션.
-- 고난도 태스크는 독립 git worktree 2~3개 후보 병렬 경합 후 `sk-verifier` + `sk-security` + `orch-kit gate` 통과 후보 중 PM이 승자 1개 선정.
+## 3. Pre-Execution Requirement Lock (2+ Items, Any Track)
+1. Lock `[1..N]` requirements (`acceptance`, `scope_paths`) plus any `Non-Goal:` / `Forbidden:` paths via `npx @jj2084jj/orch-kit todo lock --from <spec> --out .agents/.todo-lock.json`.
+2. Before completion, pass `npx @jj2084jj/orch-kit gate --todo <report> --lock .agents/.todo-lock.json` and `npx @jj2084jj/orch-kit gate --diff-scope --lock .agents/.todo-lock.json`.

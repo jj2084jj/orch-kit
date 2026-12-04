@@ -1,12 +1,12 @@
 ---
 name: sk-arch
 description: >-
-  코드베이스의 얕은 모듈과 중복 경계를 탐색해 깊은 모듈(Deep Module) 및 명시적 퍼사드
-  개선 후보를 도출하는 아키텍처 점검 스킬(User-invoked).
+  Architecture review skill (User-invoked) that detects shallow modules and
+  duplicated boundaries to propose Deep Module and explicit facade improvements.
 ---
 
-# 아키텍처 개선 탐색 (`sk-arch`)
+# Architecture Improvement Discovery (`sk-arch`)
 
-- 얕은 래퍼, UI/컨트롤러 내 도메인 로직 누수, 2곳 이상 복제된 정책 검증 로직을 탐지한다.
-- 코드를 임의로 대규모 수정하지 않고 상위 3~5개 후보를 `대상 경로 | 문제 | 제안 Deep Module 인터페이스 | 리스크` 표로 제시한다.
-- Owner가 선택한 후보에 대해서만 테스트 우선(TDD) + `orch-kit gate` 흐름으로 리팩토링한다.
+- Detect shallow wrappers, domain logic leaking into UI/controller layers, and policy validation logic duplicated across two or more locations.
+- Do not make large unsolicited code edits; present the top 3–5 candidates in a table: `Target Path | Problem | Proposed Deep Module Interface | Risk`.
+- Refactor only Owner-selected candidates using a test-first (TDD) workflow backed by `orch-kit gate`.

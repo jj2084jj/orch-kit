@@ -3,4 +3,7 @@ node_modules/
 .worktrees/
 .agents/.resolved-registry.json
 .agents/.readonly-snapshot.json
+.agents/.gate-evidence.json
+.agents/.todo-lock.json
+.agents/.orch-kit-tx/
 tmp/

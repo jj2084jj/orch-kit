@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "requiredChecks": ["kit:validate", "kit:test"],
+  "pinnedCommands": {
+    "kit:validate": {
+      "dir": ".",
+      "command": "npm run validate"
+    },
+    "kit:test": {
+      "dir": ".",
+      "command": "npm test"
+    }
+  },
+  "protectedPolicyPaths": [
+    ".orch-kit/gate-policy.json",
+    "project.config.json",
+    ".github/workflows/ci.yml",
+    ".github/CODEOWNERS"
+  ]
+}
