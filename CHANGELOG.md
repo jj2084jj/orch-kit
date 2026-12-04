@@ -15,7 +15,8 @@ All notable changes to `@jj2084jj/orch-kit` are documented in this file.
   - Named `checks` registry in `project.config.json` (plus legacy `stack.*` check ID compatibility).
   - Out-of-branch policy enforcement via `--policy <file>` (`requiredChecks`, `pinnedCommands`, `protectedPolicyPaths`) and `--require <ids>`.
   - Commit-linked verification evidence output (`--evidence <file>`), optional HMAC-SHA256 signing (`--sign-key-env`), and multi-artifact CI merge-gate verification (`--verify-evidence <files> --commit <sha> --require-signature`).
-  - One-command unified verification pipeline (`orch-kit check`) chaining `doctor -> todo -> diff-scope -> gate`.
+  - One-command unified verification pipeline (`orch-kit check`) chaining `doctor -> todo -> diff-scope -> gate` with fail-fast skipping of expensive builds when preflight checks fail (`--no-fail-fast` to override).
+  - Mechanical PR reconciliation table generator (`orch-kit todo pr-table --todo <report> --lock <lock> [--evidence <ev.json>]`) so `sk-pr` avoids rewriting `[1..N]` tables by hand.
   - Self-hosted 3-OS GitHub Actions CI matrix (Ubuntu/macOS/Windows × Node 18/20/22), `.orch-kit/gate-policy.json`, and `.github/CODEOWNERS`.
 - **Locked 1:1 TODO Contract & Diff-Scope Fence (`lib/todo.mjs`):**
   - Pre-execution requirement & scope-fence locking (`Non-Goal:`, `Forbidden:`, `scope:`) via `orch-kit todo lock --from <spec> --out <lock.json>`.
@@ -34,7 +35,7 @@ All notable changes to `@jj2084jj/orch-kit` are documented in this file.
   - Added shadcn-style `orch-kit list`, `orch-kit add <skills...>`, `orch-kit remove <skills...>`, and `orch-kit init --minimal | --skills <s1,s2>` backed by manifest `installedSkills` tracking so `update` only updates installed skills and never deletes unmanaged user skills.
   - Added `orch-kit doctor [--strict] [--json]` to diagnose manifest integrity, interrupted transactions, `.claude/skills` links, `project.config.json` checks, and local overrides in one command.
 - **Regression Test Suite (`tests/`):**
-  - 44 automated `node:test` regression tests covering install/update/recovery, selective `list`/`add`/`remove`, `doctor` & unified `check`, nested `references/deep.md` tracking, gate policies/HMAC-signed evidence, locked 1:1 TODOs + diff-scope fences, and read-only/heavy-cache-skipping build isolation.
+  - 46 automated `node:test` regression tests covering install/update/recovery, selective `list`/`add`/`remove`, `doctor` & fail-fast unified `check`, `todo pr-table`, nested `references/deep.md` tracking, gate policies/HMAC-signed evidence, locked 1:1 TODOs + diff-scope fences, and read-only/heavy-cache-skipping build isolation.
 
 ### Changed
 - Unified all skills, rules, registry, templates, CLI output, and documentation to English.

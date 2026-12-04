@@ -7,7 +7,12 @@ import { listAvailableSkills, runDoctor } from "../lib/doctor.mjs";
 import { executeGate, verifyGateEvidence } from "../lib/gate.mjs";
 import { MANIFEST_REL_PATH, parseCsvList } from "../lib/manifest.mjs";
 import { addSkills, removeSkills, syncKit } from "../lib/sync.mjs";
-import { createTodoLock, verifyDiffScope, verifyTodoReport } from "../lib/todo.mjs";
+import {
+  createTodoLock,
+  generatePrTable,
+  verifyDiffScope,
+  verifyTodoReport,
+} from "../lib/todo.mjs";
 import {
   auditWorkspaceChanges,
   cleanupReadOnlyView,
@@ -51,6 +56,7 @@ const diffScopeMode = hasFlag("--diff-scope");
 const minimalMode = hasFlag("--minimal");
 const strictMode = hasFlag("--strict");
 const requireSignatureMode = hasFlag("--require-signature");
+const noFailFastMode = hasFlag("--no-fail-fast");
 const dirArg = getFlagValue("--dir");
 const skillsFlagArgs = getAllFlagValues("--skills");
 const todoFileArg = getFlagValue("--todo");
@@ -246,11 +252,42 @@ function runTodoVerify(todoPath, dir) {
 
 function runTodoCommand() {
   const subcmd = positional[0];
+  if (subcmd === "pr-table") {
+    if (!todoFileArg) {
+      emitResult(false, {
+        command: "todo pr-table",
+        message: "Missing required --todo <report> argument.",
+        fix_hint: "Use `orch-kit todo pr-table --todo <report> --lock <lock.json> [--evidence <ev.json>]`.",
+      });
+    }
+    const workDir = path.resolve(dirArg || positional[1] || process.cwd());
+    const res = generatePrTable(todoFileArg, {
+      lockPath: lockFileArg,
+      evidencePath: evidenceFileArg,
+      outPath: outFileArg,
+      targetDir: workDir,
+    });
+    if (!res.ok) {
+      const { ok, ...payload } = res;
+      emitResult(ok, payload);
+      return;
+    }
+    if (jsonMode) {
+      const { ok, ...payload } = res;
+      emitResult(ok, payload);
+    } else if (res.out_path) {
+      console.log(`[PASS] ${res.message}`);
+    } else {
+      process.stdout.write(res.markdown);
+    }
+    return;
+  }
+
   if (subcmd !== "lock") {
     emitResult(false, {
       command: "todo",
       message: `Unknown todo subcommand: ${subcmd || "(none)"}`,
-      fix_hint: "Use `orch-kit todo lock --from <spec.md|spec.json> [--out <lock.json>]`.",
+      fix_hint: "Use `orch-kit todo lock --from <spec>` or `orch-kit todo pr-table --todo <report> --lock <lock>`.",
     });
   }
   if (!fromFileArg) {
@@ -260,7 +297,7 @@ function runTodoCommand() {
       fix_hint: "Pass a Markdown or JSON requirement spec via --from <path>.",
     });
   }
-  const workDir = path.resolve(positional[1] || process.cwd());
+  const workDir = path.resolve(dirArg || positional[1] || process.cwd());
   const res = createTodoLock(fromFileArg, {
     outPath: outFileArg,
     requestFile: requestFileArg,
@@ -484,35 +521,51 @@ function runUnifiedCheckCommand(dir) {
     stages.push({ name: "diff_scope", ok: scopeRes.ok, message: scopeRes.message, result: scopeRes });
   }
 
-  // Stage 4: Required build/test hard gate
-  if (!isolatedMode && !workdirArg && fs.existsSync(path.join(dir, "project.config.json"))) {
-    resolveRegistry(dir);
+  // Stage 4: Required build/test hard gate (fail-fast skips expensive build if preflight failed)
+  const failedPreflight = stages.filter((s) => !s.ok);
+  const skippedStages = [];
+  if (failedPreflight.length > 0 && !noFailFastMode) {
+    const names = failedPreflight.map((s) => s.name).join(", ");
+    stages.push({
+      name: "gate",
+      ok: false,
+      skipped: true,
+      reason: "preflight_failed",
+      message: `Skipped build/test gate because preflight stage(s) failed (${names}). Pass --no-fail-fast to run anyway.`,
+    });
+    skippedStages.push("gate");
+  } else {
+    if (!isolatedMode && !workdirArg && fs.existsSync(path.join(dir, "project.config.json"))) {
+      resolveRegistry(dir);
+    }
+    const gateRes = executeGate(dir, {
+      policyPath: policyFileArg,
+      requireChecks: requireCheckArgs,
+      selectedChecks: selectedCheckArgs,
+      evidencePath: evidenceFileArg,
+      baseRef: baseRefArg,
+      commitOverride: commitArg,
+      isolated: isolatedMode,
+      workdir: workdirArg,
+      keepWorkdir: keepWorkdirMode,
+      signKeyEnv: signKeyEnvArg,
+      jsonMode,
+      onCheckStart({ id, command, cwd }) {
+        if (!jsonMode) console.log(`==> [check:gate] ${id}: ${command} (cwd: ${cwd})`);
+      },
+    });
+    stages.push({ name: "gate", ok: gateRes.ok, skipped: false, message: gateRes.message, result: gateRes });
   }
-  const gateRes = executeGate(dir, {
-    policyPath: policyFileArg,
-    requireChecks: requireCheckArgs,
-    selectedChecks: selectedCheckArgs,
-    evidencePath: evidenceFileArg,
-    baseRef: baseRefArg,
-    commitOverride: commitArg,
-    isolated: isolatedMode,
-    workdir: workdirArg,
-    keepWorkdir: keepWorkdirMode,
-    signKeyEnv: signKeyEnvArg,
-    jsonMode,
-    onCheckStart({ id, command, cwd }) {
-      if (!jsonMode) console.log(`==> [check:gate] ${id}: ${command} (cwd: ${cwd})`);
-    },
-  });
-  stages.push({ name: "gate", ok: gateRes.ok, message: gateRes.message, result: gateRes });
 
-  const failedStages = stages.filter((s) => !s.ok);
-  const allOk = failedStages.length === 0;
+  const failedStages = stages.filter((s) => !s.ok && !s.skipped);
+  const passedCount = stages.filter((s) => s.ok).length;
+  const allOk = failedStages.length === 0 && skippedStages.length === 0;
 
   if (!jsonMode) {
-    console.log(`\n==> orch-kit check summary (${stages.length - failedStages.length}/${stages.length} passed):`);
+    console.log(`\n==> orch-kit check summary (${passedCount}/${stages.length} passed):`);
     for (const s of stages) {
-      console.log(`  ${s.ok ? "[PASS]" : "[FAIL]"} ${s.name}: ${s.message}`);
+      const tag = s.skipped ? "[SKIP]" : s.ok ? "[PASS]" : "[FAIL]";
+      console.log(`  ${tag} ${s.name}: ${s.message}`);
     }
   }
 
@@ -521,9 +574,10 @@ function runUnifiedCheckCommand(dir) {
     target: dir,
     stages,
     failed_stages: failedStages.map((s) => s.name),
+    skipped_stages: skippedStages,
     message: allOk
       ? `All ${stages.length} verification stage(s) passed`
-      : `Unified check failed in stage(s): ${failedStages.map((s) => s.name).join(", ")}`,
+      : `Unified check failed in stage(s): ${failedStages.map((s) => s.name).join(", ")}${skippedStages.length > 0 ? ` (skipped: ${skippedStages.join(", ")})` : ""}`,
     ...(!allOk
       ? { fix_hint: "Inspect the failing stage details above and re-run `orch-kit check`." }
       : {}),
@@ -766,10 +820,12 @@ Usage:
       Safely update installed kit files and preserve user skills
   npx @jj2084jj/orch-kit doctor [dir] [--strict] [--json]
       Diagnose manifest integrity, .claude/skills links, project.config.json, and pending transactions
-  npx @jj2084jj/orch-kit check [dir] [--isolated] [--policy <file>] [--lock <file>] [--todo <file>] [--diff-scope] [--evidence <file>] [--sign-key-env <VAR>] [--strict] [--json]
-      One-command unified verification pipeline (doctor -> todo -> diff-scope -> gate)
+  npx @jj2084jj/orch-kit check [dir] [--isolated] [--policy <file>] [--lock <file>] [--todo <file>] [--diff-scope] [--evidence <file>] [--sign-key-env <VAR>] [--no-fail-fast] [--strict] [--json]
+      One-command unified verification pipeline (doctor -> todo -> diff-scope -> gate; fails fast before build on preflight errors)
   npx @jj2084jj/orch-kit todo lock --from <spec.md|spec.json> [--out <lock.json>] [--request-file <file>] [--json]
       Lock [1..N] requirement IDs, acceptance criteria, and scope fences before execution
+  npx @jj2084jj/orch-kit todo pr-table --todo <report> --lock <lock.json> [--evidence <ev.json>] [--out <file>] [--json]
+      Generate verified Markdown 1:1 PR reconciliation table and observed gate summary directly from CLI results
   npx @jj2084jj/orch-kit verify-env prepare-ro [dir] [--out <ro-dir>] [--json]
       Create an OS-enforced read-only review copy of source files
   npx @jj2084jj/orch-kit verify-env run-ro [dir] --cmd "<command>" [--keep-workdir] [--json]

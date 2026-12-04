@@ -8,10 +8,10 @@ description: >-
 
 # Adversarial Security Audit Skill (`sk-security`)
 
-## Execution Depth
+## Execution Depth (Assigned by `sk-pm`)
 - **`light`:** Fast diff-only scan for exposed secrets (`.env`, API keys, tokens) and obvious command/SQL/HTML/path injection.
 - **`standard` (default):** Review changed files for input validation, least-privilege checks, path traversal, and unsafe dependency additions.
 - **`deep`:** Read `references/deep.md` before starting the audit.
 
-## Auto-Escalation
-Escalate to `deep` immediately if changes touch authentication, authorization, cryptography, policy files, CI workflows, or untrusted input parsers.
+## Reporting Back to `sk-pm`
+Do not unilaterally switch execution weight. If review uncovers unexpected authentication, authorization, cryptography, policy/CI, or untrusted-parser exposure, report those concrete findings to `sk-pm` so `sk-pm` can escalate the task to `deep`.

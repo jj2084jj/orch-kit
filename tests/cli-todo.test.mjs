@@ -411,3 +411,85 @@ test("gate --diff-scope prioritizes forbiddenPaths over broad allowedPaths and f
   assert.equal(failClosedRes.status, 1);
   assert.match(parseJsonStdout(failClosedRes).message, /no scopePaths or forbiddenPaths/);
 });
+
+
+test("todo pr-table generates verified Markdown reconciliation table and observed gate block", (t) => {
+  const dir = makeTempDir("orch-prtable-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const specPath = path.join(dir, "spec.md");
+  fs.writeFileSync(
+    specPath,
+    [
+      "- [ ] [1] Add fail-fast check | acceptance: skips build on preflight fail | scope: bin/cli.mjs",
+      "- [ ] [2] Generate PR table | acceptance: outputs GFM table | scope: lib/todo.mjs",
+      "",
+    ].join("\n")
+  );
+  const lockPath = path.join(dir, "lock.json");
+  assert.equal(runCli(["todo", "lock", "--from", specPath, "--out", lockPath, "--json"]).status, 0);
+
+  const reportPath = path.join(dir, "report.md");
+  fs.writeFileSync(
+    reportPath,
+    [
+      "- [x] [1] Add fail-fast check | evidence: bin/cli.mjs + cli-doctor.test.mjs pass",
+      "- [x] [2] Generate PR table | evidence: lib/todo.mjs + cli-todo.test.mjs pass",
+      "",
+    ].join("\n")
+  );
+
+  const evPath = path.join(dir, "evidence.json");
+  fs.writeFileSync(
+    evPath,
+    JSON.stringify({
+      schemaVersion: 1,
+      commit: { sha: "1234567890abcdef1234567890abcdef12345678" },
+      executionEnvironment: { isolated: true },
+      signature: { algorithm: "hmac-sha256", digest: "a".repeat(64) },
+      checks: {
+        "kit:test": { id: "kit:test", status: "pass", durationMs: 420 },
+      },
+    })
+  );
+
+  const outMdPath = path.join(dir, "pr-section.md");
+  const okRes = runCli([
+    "todo",
+    "pr-table",
+    "--todo",
+    reportPath,
+    "--lock",
+    lockPath,
+    "--evidence",
+    evPath,
+    "--out",
+    outMdPath,
+    "--json",
+  ]);
+  assert.equal(okRes.status, 0, okRes.stderr);
+  const payload = parseJsonStdout(okRes);
+  assert.equal(payload.ok, true);
+  assert.equal(payload.item_count, 2);
+  const md = fs.readFileSync(outMdPath, "utf8");
+  assert.match(md, /### 1:1 Requirement Reconciliation/);
+  assert.match(md, /\| `1` \| Add fail-fast check \| `done` \|/);
+  assert.match(md, /### Observed Verification/);
+  assert.match(md, /`1234567890ab` \(hmac-sha256 signed\)/);
+  assert.match(md, /`kit:test` \(pass, 420ms\)/);
+
+  // Fails closed on incomplete report
+  const badReport = path.join(dir, "bad.md");
+  fs.writeFileSync(badReport, "- [x] [1] Only one item | evidence: partial\n");
+  const failRes = runCli([
+    "todo",
+    "pr-table",
+    "--todo",
+    badReport,
+    "--lock",
+    lockPath,
+    "--json",
+  ]);
+  assert.equal(failRes.status, 1);
+  assert.deepEqual(parseJsonStdout(failRes).missing_ids, ["2"]);
+});
