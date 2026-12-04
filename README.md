@@ -43,10 +43,10 @@
 ## skills & execution weights
 
 <p align="center">
-  <img src="./docs/images/skill-weights.jpg" alt="orch-kit 10 Skills and 3-Tier Execution Weights" width="100%" />
+  <img src="./docs/images/skill-weights.jpg" alt="orch-kit 11 Skills and 3-Tier Execution Weights" width="100%" />
 </p>
 
-All 10 built-in skills use the `sk-*` prefix so they coexist cleanly with external packs (`anthropics/skills`, `mattpocock/skills`). Instead of duplicating skills per complexity level, core skills scale across **3 execution weights (`light` / `standard` / `deep`)** using progressive disclosure:
+All 11 built-in skills use the `sk-*` prefix so they coexist cleanly with external packs (`anthropics/skills`, `mattpocock/skills`). Instead of duplicating skills per complexity level, core skills scale across **3 execution weights (`light` / `standard` / `deep`)** using progressive disclosure:
 - **`light` (Track 0):** Loads only the slim `SKILL.md` (~600B–1.5KB), uses a fast model tier, and skips interviews/subagents.
 - **`standard` (Track 1):** Loads `SKILL.md`, runs behavior tests and standard CLI gates.
 - **`deep` (Track 2):** Loads `references/deep.md` on demand for deep interviews (`/grill-me`), 3-minute pre-mortems, isolated Fan-Out, OS read-only audits, and full 4-section Merge-Danger PRs.
@@ -55,7 +55,8 @@ All 10 built-in skills use the `sk-*` prefix so they coexist cleanly with extern
 | Category | Skill | Default Weight | On-Demand Deep Guide | Role |
 | :--- | :--- | :---: | :---: | :--- |
 | **User-invoked** | `sk-pm` | `standard` | `references/deep.md` | Risk-based track triage, skill weight routing, deep interview, DecisionGate, Fan-Out |
-| **User-invoked** | `sk-setup` | `standard` | — | Stack detection, mandatory 1-round onboarding interview (3-OS CI, policy, signing, persona), `project.config.json` & `doctor` setup |
+| **User-invoked** | `sk-setup` | `standard` | — | Stack detection, mandatory 1-round onboarding interview (3-OS CI, policy, signing, user & agent persona), `project.config.json` & `doctor` setup |
+| **User-invoked** | `sk-persona` | `standard` | `references/deep.md` | Target user persona, Anti-Persona, UX/copy guardrails & churn scenarios in `docs/PERSONA.md` |
 | **User-invoked** | `sk-arch` | `deep` | — | Shallow module & duplicated boundary detection for Deep Module refactoring |
 | **User-invoked** | `sk-retro` | `standard` | — | Post-session workflow retrospective and environment improvement proposals |
 | **Model-invoked** | `sk-dev` | `standard` | `references/deep.md` | DRY/facade implementation within locked `scope_paths` and `Forbidden:` boundaries |
@@ -84,7 +85,7 @@ orch-kit/
 │   ├── orchestration/registry.json  # Roles, execution_profiles (light/standard/deep), skill_weights, CLI contract
 │   ├── rules/orchestration-core.md  # Minimal cross-agent invariants
 │   ├── local-overrides/             # Project-specific overrides (always preserved on update)
-│   └── skills/                      # 4 User-invoked + 6 Model-invoked skills (sk-*) + references/deep.md
+│   └── skills/                      # 5 User-invoked + 6 Model-invoked skills (sk-*) + references/deep.md
 ├── bin/cli.mjs                      # Thin CLI facade (init/list/add/remove/update/doctor/check/todo/verify-env/gate/validate)
 ├── lib/
 │   ├── manifest.mjs                 # SHA-256 manifest I/O, atomic writes, path-boundary checks, shared helpers

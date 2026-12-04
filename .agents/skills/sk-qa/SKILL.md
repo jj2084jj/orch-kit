@@ -9,7 +9,7 @@ description: >-
 
 ## Execution Depth
 - **`light`:** Run or add one minimal targeted reproduction/regression check for the changed behavior.
-- **`standard` (default):** Translate locked acceptance criteria or bug reproductions into minimal failing behavior/contract tests (Red) before implementation, asserting observable I/O and exit codes, then verify Green.
+- **`standard` (default):** Translate locked acceptance criteria, bug reproductions, and real user failure/churn scenarios from `docs/PERSONA.md` (when present) into minimal failing behavior/contract tests (Red) before implementation, asserting observable I/O and exit codes, then verify Green.
 - **`deep`:** Read `references/deep.md` before writing tests.
 
 ## Invariants

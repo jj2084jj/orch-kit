@@ -72,7 +72,7 @@
   },
   "skill_taxonomy": {
     "namespace_prefix": "sk-",
-    "user_invoked": ["sk-pm", "sk-setup", "sk-arch", "sk-retro"],
+    "user_invoked": ["sk-pm", "sk-setup", "sk-persona", "sk-arch", "sk-retro"],
     "model_invoked": ["sk-dev", "sk-qa", "sk-verifier", "sk-security", "sk-reflector", "sk-pr"]
   },
   "skill_weights": {
@@ -110,6 +110,11 @@
       "default": "standard",
       "model_tiers": { "light": "fast", "standard": "balanced" }
     },
+    "sk-persona": {
+      "default": "standard",
+      "model_tiers": { "light": "fast", "standard": "balanced", "deep": "reasoning" },
+      "deep_reference": ".agents/skills/sk-persona/references/deep.md"
+    },
     "sk-arch": {
       "default": "deep",
       "model_tiers": { "light": "fast", "standard": "balanced", "deep": "reasoning" }
@@ -128,7 +133,7 @@
       "id": "pm",
       "name": "PM (Main Orchestrator)",
       "default_weight": "standard",
-      "skill_ids": ["sk-pm", "sk-pr"],
+      "skill_ids": ["sk-pm", "sk-persona", "sk-pr"],
       "is_coordinator": true,
       "allow_write": true,
       "write_paths": ["docs/**", "README.md", ".agents/**", "project.config.json"]

@@ -17,5 +17,6 @@ description: >-
 Escalate `light -> standard -> deep` immediately if a task touches a high-risk boundary, hits ambiguity/scope conflict, or fails `orch-kit gate` twice consecutively.
 
 ## 3. Pre-Execution Requirement Lock (2+ Items, Any Track)
-1. Lock `[1..N]` requirements (`acceptance`, `scope_paths`) plus any `Non-Goal:` / `Forbidden:` paths via `npx @jj2084jj/orch-kit todo lock --from <spec> --out .agents/.todo-lock.json`.
-2. Before completion, pass `npx @jj2084jj/orch-kit gate --todo <report> --lock .agents/.todo-lock.json` and `npx @jj2084jj/orch-kit gate --diff-scope --lock .agents/.todo-lock.json`.
+1. If `docs/PERSONA.md` exists, prioritize features and derive `Non-Goal:` boundaries against the target user and Anti-Persona.
+2. Lock `[1..N]` requirements (`acceptance`, `scope_paths`) plus any `Non-Goal:` / `Forbidden:` paths via `npx @jj2084jj/orch-kit todo lock --from <spec> --out .agents/.todo-lock.json`.
+3. Before completion, pass `npx @jj2084jj/orch-kit gate --todo <report> --lock .agents/.todo-lock.json` and `npx @jj2084jj/orch-kit gate --diff-scope --lock .agents/.todo-lock.json`.
