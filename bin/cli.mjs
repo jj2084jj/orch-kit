@@ -4,12 +4,14 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { listAvailableSkills, runDoctor } from "../lib/doctor.mjs";
-import { executeGate, verifyGateEvidence } from "../lib/gate.mjs";
+import { executeGate, signGateEvidence, verifyGateEvidence } from "../lib/gate.mjs";
 import { MANIFEST_REL_PATH, parseCsvList } from "../lib/manifest.mjs";
 import { addSkills, removeSkills, syncKit } from "../lib/sync.mjs";
 import {
+  DEFAULT_TODO_LOCK_REL_PATH,
   createTodoLock,
   generatePrTable,
+  loadTodoLock,
   verifyDiffScope,
   verifyTodoReport,
 } from "../lib/todo.mjs";
@@ -58,6 +60,8 @@ const strictMode = hasFlag("--strict");
 const requireSignatureMode = hasFlag("--require-signature");
 const noFailFastMode = hasFlag("--no-fail-fast");
 const noSymlinkNodeModulesMode = hasFlag("--no-symlink-node-modules");
+const noVerifyEvidencePathsMode = hasFlag("--no-verify-evidence-paths");
+const ignoreLockMode = hasFlag("--ignore-lock");
 const dirArg = getFlagValue("--dir");
 const skillsFlagArgs = getAllFlagValues("--skills");
 const todoFileArg = getFlagValue("--todo");
@@ -68,6 +72,7 @@ const requestFileArg = getFlagValue("--request-file");
 const expectArg = getFlagValue("--expect");
 const policyFileArg = getFlagValue("--policy");
 const evidenceFileArg = getFlagValue("--evidence");
+const signEvidenceArg = getFlagValue("--sign-evidence");
 const signKeyEnvArg = getFlagValue("--sign-key-env");
 const verifyEvidenceArg = getAllFlagValues("--verify-evidence");
 const requireCheckArgs = getAllFlagValues("--require");
@@ -91,6 +96,7 @@ const FLAGS_WITH_VALUE = new Set([
   "--expect",
   "--policy",
   "--evidence",
+  "--sign-evidence",
   "--sign-key-env",
   "--verify-evidence",
   "--require",
@@ -248,6 +254,7 @@ function runTodoVerify(todoPath, dir) {
     lockPath: lockFileArg,
     expectCount,
     targetDir: dir,
+    verifyEvidencePaths: !noVerifyEvidencePathsMode,
   });
   const { ok, ...payload } = res;
   emitResult(ok, payload);
@@ -269,6 +276,7 @@ function runTodoCommand() {
       evidencePath: evidenceFileArg,
       outPath: outFileArg,
       targetDir: workDir,
+      verifyEvidencePaths: !noVerifyEvidencePathsMode,
     });
     if (!res.ok) {
       const { ok, ...payload } = res;
@@ -432,6 +440,20 @@ function runGate(dir) {
     return;
   }
 
+  if (signEvidenceArg) {
+    const res = signGateEvidence(signEvidenceArg, {
+      targetDir: dir,
+      policyPath: policyFileArg,
+      requireChecks: requireCheckArgs,
+      expectedCommit: commitArg,
+      signKeyEnv: signKeyEnvArg,
+      outPath: outFileArg,
+    });
+    const { ok, ...payload } = res;
+    emitResult(ok, payload);
+    return;
+  }
+
   if (verifyEvidenceArg.length > 0) {
     const res = verifyGateEvidence(verifyEvidenceArg, {
       targetDir: dir,
@@ -487,6 +509,19 @@ function runGate(dir) {
   emitResult(ok, payload);
 }
 
+function lockDefinesScopeFences(lockPath, dir) {
+  try {
+    const lock = loadTodoLock(lockPath, dir);
+    const hasAllowed =
+      (Array.isArray(lock.allowedPaths) && lock.allowedPaths.length > 0) ||
+      lock.items.some((it) => Array.isArray(it.scopePaths) && it.scopePaths.length > 0);
+    const hasForbidden = Array.isArray(lock.forbiddenPaths) && lock.forbiddenPaths.length > 0;
+    return hasAllowed || hasForbidden;
+  } catch {
+    return true;
+  }
+}
+
 function runUnifiedCheckCommand(dir) {
   const stages = [];
 
@@ -496,7 +531,11 @@ function runUnifiedCheckCommand(dir) {
     stages.push({ name: "doctor", ok: docRes.ok, message: docRes.message, result: docRes });
   }
 
-  // Stage 2: 1:1 TODO verification (when --todo is passed)
+  const defaultLockPath = path.join(dir, DEFAULT_TODO_LOCK_REL_PATH);
+  const autoDetectedLock = !lockFileArg && !ignoreLockMode && fs.existsSync(defaultLockPath);
+  const effectiveLockPath = lockFileArg || (autoDetectedLock ? defaultLockPath : null);
+
+  // Stage 2: 1:1 TODO verification (when --todo is passed or an active TODO lock exists)
   if (todoFileArg) {
     let expectCount = null;
     if (expectArg !== null) {
@@ -510,17 +549,41 @@ function runUnifiedCheckCommand(dir) {
       expectCount = Number(expectArg);
     }
     const todoRes = verifyTodoReport(todoFileArg, {
-      lockPath: lockFileArg,
+      lockPath: effectiveLockPath,
       expectCount,
       targetDir: dir,
+      verifyEvidencePaths: !noVerifyEvidencePathsMode,
     });
     stages.push({ name: "todo", ok: todoRes.ok, message: todoRes.message, result: todoRes });
+  } else if (effectiveLockPath && !ignoreLockMode) {
+    const lockMsg = autoDetectedLock
+      ? `Active TODO lock found at ${DEFAULT_TODO_LOCK_REL_PATH}, but no --todo <report> was provided.`
+      : `TODO lock specified (${effectiveLockPath}), but no --todo <report> was provided.`;
+    stages.push({
+      name: "todo",
+      ok: false,
+      message: lockMsg,
+      result: {
+        ok: false,
+        command: "gate --todo",
+        lock_path: path.resolve(dir, effectiveLockPath),
+        auto_detected_lock: autoDetectedLock,
+        message: lockMsg,
+        fix_hint:
+          "Pass --todo <report.md|report.json>, remove the completed .agents/.todo-lock.json, or pass --ignore-lock.",
+      },
+    });
   }
 
-  // Stage 3: Diff-scope verification (when --diff-scope is set or --lock + --changed-files are passed)
-  if (diffScopeMode || (lockFileArg && changedFilesArgs.length > 0)) {
+  // Stage 3: Diff-scope verification (when --diff-scope is set, or active lock defines scope/forbidden fences)
+  const shouldRunDiffScope =
+    diffScopeMode ||
+    (Boolean(effectiveLockPath) && changedFilesArgs.length > 0) ||
+    (Boolean(effectiveLockPath) && !ignoreLockMode && lockDefinesScopeFences(effectiveLockPath, dir));
+
+  if (shouldRunDiffScope) {
     const scopeRes = verifyDiffScope(dir, {
-      lockPath: lockFileArg,
+      lockPath: effectiveLockPath,
       baseRef: baseRefArg,
       headRef: headRefArg,
       changedFiles: changedFilesArgs.length > 0 ? changedFilesArgs : null,
@@ -829,8 +892,8 @@ Usage:
       Safely update installed kit files and preserve user skills
   npx @jj2084jj/orch-kit doctor [dir] [--strict] [--json]
       Diagnose manifest integrity, .claude/skills links, project.config.json, and pending transactions
-  npx @jj2084jj/orch-kit check [dir] [--isolated] [--policy <file>] [--lock <file>] [--todo <file>] [--diff-scope] [--evidence <file>] [--sign-key-env <VAR>] [--no-fail-fast] [--strict] [--json]
-      One-command unified verification pipeline (doctor -> todo -> diff-scope -> gate; fails fast before build on preflight errors)
+  npx @jj2084jj/orch-kit check [dir] [--isolated] [--policy <file>] [--lock <file>] [--todo <file>] [--diff-scope] [--ignore-lock] [--no-verify-evidence-paths] [--evidence <file>] [--sign-key-env <VAR>] [--no-fail-fast] [--strict] [--json]
+      One-command unified verification pipeline (doctor -> todo -> diff-scope -> gate; auto-detects .agents/.todo-lock.json and fails fast before build on preflight errors)
   npx @jj2084jj/orch-kit todo lock --from <spec.md|spec.json> [--out <lock.json>] [--request-file <file>] [--json]
       Lock [1..N] requirement IDs, acceptance criteria, and scope fences before execution
   npx @jj2084jj/orch-kit todo pr-table --todo <report> --lock <lock.json> [--evidence <ev.json>] [--out <file>] [--json]
@@ -843,10 +906,12 @@ Usage:
       Restore write bits and remove a prepared read-only review directory
   npx @jj2084jj/orch-kit gate [dir] [--isolated | --workdir <empty-dir>] [--no-symlink-node-modules] [--keep-workdir] [--policy <file>] [--require <ids>] [--check <ids>] [--evidence <file>] [--sign-key-env <VAR>] [--base-ref <ref>] [--head-ref <ref>] [--json]
       Run Fail-Closed verification checks (optionally in a separate writable build copy with HMAC-signed evidence)
+  npx @jj2084jj/orch-kit gate --sign-evidence <file> --sign-key-env <VAR> [--policy <file>] [--require <ids>] [--commit <sha>] [--out <file>] [--json]
+      Sign verified passing evidence with HMAC-SHA256 in a separate post-execution step/job
   npx @jj2084jj/orch-kit gate --verify-evidence <file1,file2> [--policy <file>] [--require <ids>] [--commit <sha>] [--require-signature] [--sign-key-env <VAR>] [--json]
       Verify merged CI/agent check evidence against required check IDs, commit SHA, and optional HMAC-SHA256 signature
-  npx @jj2084jj/orch-kit gate --todo <report.md|report.json> [--lock <lock.json>] [--expect <N>] [--json]
-      Verify 1:1 TODO completion (missing/duplicate IDs, blocked items, completion evidence)
+  npx @jj2084jj/orch-kit gate --todo <report.md|report.json> [--lock <lock.json>] [--expect <N>] [--no-verify-evidence-paths] [--json]
+      Verify 1:1 TODO completion (missing/duplicate IDs, blocked items, completion evidence & referenced file paths)
   npx @jj2084jj/orch-kit gate [dir] --diff-scope --lock <lock.json> [--base-ref <ref>] [--head-ref <ref>] [--changed-files <f1,f2>] [--json]
       Verify changed files stay within locked scopePaths and violate zero forbiddenPaths (CI range via --base-ref + --head-ref; local combines committed + worktree)
   npx @jj2084jj/orch-kit gate --snapshot [dir]

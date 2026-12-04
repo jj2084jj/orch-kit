@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
-      - name: Resolve base-branch policy and trusted verifier (out-of-branch trust boundary)
+      - name: Resolve base-branch policy and trusted verifier (no secrets in execution job)
         id: trust
         shell: bash
         run: |
@@ -72,19 +72,12 @@ jobs:
           echo "verifier_cli=$VERIFIER_CLI" >> "$GITHUB_OUTPUT"
           echo "base_ref=$BASE_REF" >> "$GITHUB_OUTPUT"
 
-      - name: Run isolated gate via trusted verifier
+      - name: Run isolated gate via trusted verifier (unsigned, zero secrets exposed)
         shell: bash
-        env:
-          ORCH_KIT_SIGNING_KEY: ${{ secrets.ORCH_KIT_SIGNING_KEY }}
         run: |
           EXTRA_FLAGS=()
           if [ -n "${{ steps.trust.outputs.base_ref }}" ]; then
             EXTRA_FLAGS+=(--base-ref "${{ steps.trust.outputs.base_ref }}")
-          fi
-          if [ -n "$ORCH_KIT_SIGNING_KEY" ]; then
-            EXTRA_FLAGS+=(--sign-key-env ORCH_KIT_SIGNING_KEY)
-          else
-            echo "Note: ORCH_KIT_SIGNING_KEY secret is not configured; running unsigned evidence mode (never uses predictable fallback keys)."
           fi
           node "${{ steps.trust.outputs.verifier_cli }}" gate \
             --isolated \
@@ -92,29 +85,86 @@ jobs:
             --evidence .agents/.gate-evidence.json \
             "${EXTRA_FLAGS[@]}"
 
-      - name: Verify merge-gate evidence via trusted verifier
+      - name: Verify npm package tarball
+        run: npm pack --dry-run
+
+      - name: Upload unsigned execution evidence artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: orch-kit-gate-evidence-${{ matrix.os }}-node-${{ matrix.node-version }}
+          path: .agents/.gate-evidence.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-and-verify:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout trusted base branch only (never executes PR code)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download unsigned evidence artifacts from execution matrix
+        uses: actions/download-artifact@v4
+        with:
+          pattern: orch-kit-gate-evidence-*
+          path: /tmp/orch-kit-evidence
+
+      - name: Verify (and sign when configured) all matrix evidence in isolated trusted VM
         shell: bash
         env:
           ORCH_KIT_SIGNING_KEY: ${{ secrets.ORCH_KIT_SIGNING_KEY }}
         run: |
-          TARGET_SHA="$(git rev-parse HEAD)"
-          SIG_FLAGS=()
-          if [ -n "$ORCH_KIT_SIGNING_KEY" ]; then
-            SIG_FLAGS=(--require-signature --sign-key-env ORCH_KIT_SIGNING_KEY)
+          TARGET_SHA="${{ github.sha }}"
+          COUNT=0
+          while IFS= read -r EV_FILE; do
+            COUNT=$((COUNT + 1))
+            echo "==> Verifying evidence: $EV_FILE (expected commit: $TARGET_SHA)"
+            node bin/cli.mjs gate \
+              --verify-evidence "$EV_FILE" \
+              --policy .orch-kit/gate-policy.json \
+              --commit "$TARGET_SHA"
+
+            if [ -n "$ORCH_KIT_SIGNING_KEY" ]; then
+              if grep -q -- '--sign-evidence' bin/cli.mjs; then
+                node bin/cli.mjs gate \
+                  --sign-evidence "$EV_FILE" \
+                  --policy .orch-kit/gate-policy.json \
+                  --commit "$TARGET_SHA" \
+                  --sign-key-env ORCH_KIT_SIGNING_KEY
+                node bin/cli.mjs gate \
+                  --verify-evidence "$EV_FILE" \
+                  --policy .orch-kit/gate-policy.json \
+                  --commit "$TARGET_SHA" \
+                  --require-signature \
+                  --sign-key-env ORCH_KIT_SIGNING_KEY
+              else
+                echo "Note: Base branch CLI does not yet support --sign-evidence; skipping signature during bootstrap PR."
+              fi
+            fi
+          done < <(find /tmp/orch-kit-evidence -type f -name '*.json' | sort)
+
+          if [ "$COUNT" -ne 5 ]; then
+            echo "Expected 5 matrix evidence files, found $COUNT." >&2
+            exit 1
           fi
-          node "${{ steps.trust.outputs.verifier_cli }}" gate \
-            --verify-evidence .agents/.gate-evidence.json \
-            --policy "${{ steps.trust.outputs.policy_path }}" \
-            --commit "$TARGET_SHA" \
-            "${SIG_FLAGS[@]}"
 
-      - name: Verify npm package tarball
-        run: npm pack --dry-run
+          if [ -z "$ORCH_KIT_SIGNING_KEY" ]; then
+            echo "Note: ORCH_KIT_SIGNING_KEY secret is not configured; verified all 5 matrix artifacts in unsigned mode (never uses predictable fallback keys)."
+          fi
 
-      - name: Upload commit-linked verification evidence
-        if: always() && matrix.os == 'ubuntu-latest' && matrix.node-version == 22
+      - name: Upload verified merge-gate evidence bundle
         uses: actions/upload-artifact@v4
         with:
-          name: orch-kit-gate-evidence
-          path: .agents/.gate-evidence.json
-          if-no-files-found: warn
+          name: orch-kit-verified-evidence
+          path: /tmp/orch-kit-evidence
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

@@ -46,8 +46,9 @@
       "pr_table_command": "npx @jj2084jj/orch-kit todo pr-table --todo <report> --lock .agents/.todo-lock.json --evidence .agents/.gate-evidence.json"
     },
     "hard_cli_gate": {
-      "unified_check_command": "npx @jj2084jj/orch-kit check --isolated",
+      "unified_check_command": "npx @jj2084jj/orch-kit check --isolated --lock .agents/.todo-lock.json --todo <report> --diff-scope",
       "command": "npx @jj2084jj/orch-kit gate --isolated",
+      "sign_evidence_command": "npx @jj2084jj/orch-kit gate --sign-evidence <file> --policy <policy> --commit <sha> --sign-key-env ORCH_KIT_SIGNING_KEY",
       "verify_evidence_command": "npx @jj2084jj/orch-kit gate --verify-evidence <files> --policy <policy>",
       "readonly_env_command": "npx @jj2084jj/orch-kit verify-env prepare-ro",
       "change_audit_snapshot_command": "npx @jj2084jj/orch-kit gate --snapshot",
