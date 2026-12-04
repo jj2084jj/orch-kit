@@ -1,0 +1,21 @@
+{
+  "name": "skill-kit",
+  "version": "1.1.0",
+  "description": "Project-agnostic multi-agent orchestration kit with hard CLI gates, 1:1 TODO mapping, sk-* namespace isolation, and composable skills.",
+  "author": {
+    "name": "jj2084jj"
+  },
+  "license": "MIT",
+  "skills": [
+    ".agents/skills/sk-pm",
+    ".agents/skills/sk-setup",
+    ".agents/skills/sk-arch",
+    ".agents/skills/sk-retro",
+    ".agents/skills/sk-dev",
+    ".agents/skills/sk-qa",
+    ".agents/skills/sk-verifier",
+    ".agents/skills/sk-security",
+    ".agents/skills/sk-reflector",
+    ".agents/skills/sk-pr"
+  ]
+}

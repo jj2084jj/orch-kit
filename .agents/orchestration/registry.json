@@ -1,0 +1,103 @@
+{
+  "version": "1.1.0",
+  "name": "skill-kit",
+  "description": "Project-agnostic multi-agent orchestration registry with sk-* namespace isolation, risk-based triage, CLI hard gates, and local-overrides protection.",
+  "coordinator_protocol": {
+    "triage_tracks": {
+      "track_0": "단일 오타·조회·주석 수정 (1개 항목, 위험 경계 무관). 즉시 처리.",
+      "track_1": "저위험 구현·리팩토링 (DB 스키마·인증/보안·공개 API·결제 변경 없음). 파일 개수와 무관하게 Track 1 허용. 단, 2개 이상 항목 나열 시 1:1 TODO 매핑 필수.",
+      "track_2": "고위험 또는 대형 변경 (DB 마이그레이션, 인증/권한/보안 경계, 공개 API/프로토콜 계약, 결제/외부 발행, 또는 병렬 Fan-Out 필요). 전용 워크트리 + 풀 오케스트레이션 + CLI 하드 게이트."
+    },
+    "one_to_one_todo_gate": {
+      "enabled": true,
+      "applies_to_tracks": ["track_0", "track_1", "track_2"],
+      "trigger": "사용자가 2개 이상의 수정·구현·점검 항목을 나열한 모든 요청",
+      "pre_execution_rule": "착수 전 사용자 원문의 모든 요구사항을 [1..N] 번호로 고정하고, scope_paths가 겹치지 않는 항목은 병렬 실행한다.",
+      "post_execution_rule": "최종 보고 직전 보류(Blocked) 항목과 [1..N] 원문 전체를 1:1 대조해 누락 0건을 검증한다."
+    },
+    "hard_cli_gate": {
+      "command": "npx @jj2084jj/skill-kit gate",
+      "checks": [
+        "project.config.json의 모든 checkCommand / testCommand 실측 실행",
+        "읽기 전용 에이전트 실행 전후 SHA-256 스냅샷 비교 (gate --snapshot / --verify-readonly)",
+        "project.config.json 기반 .agents/.resolved-registry.json 변수 치환 검증"
+      ]
+    },
+    "local_overrides_dir": ".agents/local-overrides",
+    "decision_gate": {
+      "enabled": true,
+      "max_rounds_per_task": 2,
+      "behavior": "워커는 모호함·충돌 시 추정하지 않고 status=blocked + decision_questions 반환; PM이 해결하거나 정책·보안·과금 이슈는 Owner에게 에스컬레이션."
+    },
+    "parallel_fan_out": {
+      "enabled_for": ["developer"],
+      "min_candidates": 2,
+      "max_candidates": 3,
+      "require_isolated_worktree": true,
+      "winner_selection": "verifier + security + hard_cli_gate -> PM selects 1 winner"
+    },
+    "reflection": {
+      "mode": "candidate-only",
+      "idle_llm_calls": 0,
+      "auto_promote": false,
+      "require_holdout_eval": true,
+      "require_owner_approval": true
+    }
+  },
+  "skill_taxonomy": {
+    "namespace_prefix": "sk-",
+    "user_invoked": ["sk-pm", "sk-setup", "sk-arch", "sk-retro"],
+    "model_invoked": ["sk-dev", "sk-qa", "sk-verifier", "sk-security", "sk-reflector", "sk-pr"]
+  },
+  "build_agents": [
+    {
+      "id": "pm",
+      "name": "PM (메인 오케스트레이터)",
+      "model_tier": "reasoning",
+      "skill_ids": ["sk-pm", "sk-pr"],
+      "is_coordinator": true,
+      "allow_write": true,
+      "write_paths": ["docs/**", "README.md", ".agents/**", "project.config.json"]
+    },
+    {
+      "id": "developer",
+      "name": "개발자 (구현 및 아키텍처 개선)",
+      "model_tier": "coding",
+      "skill_ids": ["sk-dev", "sk-arch"],
+      "allow_write": true,
+      "write_paths": ["${stack.backend.dir}/**", "${stack.frontend.dir}/**", "src/**", "scripts/**"]
+    },
+    {
+      "id": "qa",
+      "name": "QA (TDD 및 회귀 검증)",
+      "model_tier": "balanced",
+      "skill_ids": ["sk-qa"],
+      "allow_write": true,
+      "write_paths": ["**/tests/**", "**/__tests__/**", "fixtures/**"]
+    },
+    {
+      "id": "verifier",
+      "name": "검증 (읽기 전용 · 빌드/테스트 · 1:1 TODO 대조)",
+      "model_tier": "fast",
+      "skill_ids": ["sk-verifier"],
+      "allow_write": false,
+      "write_paths": []
+    },
+    {
+      "id": "security",
+      "name": "보안 (읽기 전용 · 신뢰 경계 적대적 감사)",
+      "model_tier": "reasoning",
+      "skill_ids": ["sk-security"],
+      "allow_write": false,
+      "write_paths": []
+    },
+    {
+      "id": "reflector",
+      "name": "성찰 후보 추출 (읽기 전용 · Candidate-Only)",
+      "model_tier": "fast",
+      "skill_ids": ["sk-reflector", "sk-retro"],
+      "allow_write": false,
+      "write_paths": []
+    }
+  ]
+}

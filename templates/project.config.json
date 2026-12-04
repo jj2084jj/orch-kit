@@ -1,0 +1,40 @@
+{
+  "name": "my-project",
+  "stack": {
+    "backend": {
+      "dir": "backend",
+      "checkCommand": "cargo check",
+      "testCommand": "cargo test",
+      "lintCommand": null
+    },
+    "frontend": {
+      "dir": "frontend",
+      "checkCommand": "npm run build",
+      "testCommand": null,
+      "lintCommand": null
+    }
+  },
+  "docs": {
+    "root": "docs",
+    "index": "docs/README.md",
+    "prd": "docs/PRD.md",
+    "architecture": "docs/ARCHITECTURE.md",
+    "decisions": "docs/DECISIONS.md",
+    "roadmap": "docs/ROADMAP.md"
+  },
+  "design": {
+    "provider": null,
+    "guidePath": "docs/DESIGN.md",
+    "style": null
+  },
+  "orchestration": {
+    "worktreeBase": "../.worktrees",
+    "branchPrefix": "feat/",
+    "screenshotTool": null,
+    "enforceOneToOneTodoMapping": true
+  },
+  "externalSkillPacks": {
+    "anthropic": "anthropics/skills",
+    "mattpocock": "mattpocock/skills"
+  }
+}
