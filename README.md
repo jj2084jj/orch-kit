@@ -55,15 +55,15 @@ All 11 built-in skills use the `sk-*` prefix so they coexist cleanly with extern
 | Category | Skill | Default Weight | On-Demand Deep Guide | Role |
 | :--- | :--- | :---: | :---: | :--- |
 | **User-invoked** | `sk-pm` | `standard` | `references/deep.md` | Risk-based track triage, skill weight routing, deep interview, DecisionGate, Fan-Out |
-| **User-invoked** | `sk-setup` | `standard` | — | Stack detection, mandatory 1-round onboarding interview (3-OS CI, policy, signing, user & agent persona), `project.config.json` & `doctor` setup |
+| **User-invoked** | `sk-setup` | `standard` |  -  | Stack detection, mandatory 1-round onboarding interview (3-OS CI, policy, signing, user & agent persona), `project.config.json` & `doctor` setup |
 | **User-invoked** | `sk-persona` | `standard` | `references/deep.md` | Target user persona, Anti-Persona, UX/copy guardrails & churn scenarios in `docs/PERSONA.md` |
-| **User-invoked** | `sk-arch` | `deep` | — | Shallow module & duplicated boundary detection for Deep Module refactoring |
-| **User-invoked** | `sk-retro` | `standard` | — | Post-session workflow retrospective and environment improvement proposals |
+| **User-invoked** | `sk-arch` | `deep` |  -  | Shallow module & duplicated boundary detection for Deep Module refactoring |
+| **User-invoked** | `sk-retro` | `standard` |  -  | Post-session workflow retrospective and environment improvement proposals |
 | **Model-invoked** | `sk-dev` | `standard` | `references/deep.md` | DRY/facade implementation within locked `scope_paths` and `Forbidden:` boundaries |
 | **Model-invoked** | `sk-qa` | `standard` | `references/deep.md` | Behavior-first Red-Green-Refactor TDD, boundary matrix, and rollback rehearsals |
 | **Model-invoked** | `sk-verifier` | `standard` | `references/deep.md` | Read-only gate verification, isolated builds, and semantic evidence review |
 | **Model-invoked** | `sk-security` | `standard` | `references/deep.md` | Read-only secret/injection/trust-boundary adversarial security audit |
-| **Model-invoked** | `sk-reflector` | `light` | — | Post-milestone read-only Candidate JSON reflection (0 idle LLM calls, no auto-promotion) |
+| **Model-invoked** | `sk-reflector` | `light` |  -  | Post-milestone read-only Candidate JSON reflection (0 idle LLM calls, no auto-promotion) |
 | **Model-invoked** | `sk-pr` | `standard` | `references/deep.md` | Scales from 5-line summaries (`light`) to full 4-section Merge-Danger PRs (`deep`) |
 
 ---
@@ -106,7 +106,7 @@ orch-kit/
 
 | Mechanism | What the CLI enforces | Boundary & Required Host Control |
 | :--- | :--- | :--- |
-| **Isolated Build Copy (`gate --isolated` / `--workdir`)** | Copies source (skipping heavy caches `target/`, `.next/`, `.venv/`, etc.) into a fresh temp dir or verified empty `--workdir`. Never deletes non-empty user directories or source ancestors. | By default symlinks `node_modules` for speed (pass `--no-symlink-node-modules` to avoid linking back to source). This isolates build artifacts, not malicious processes—use containers for untrusted code. |
+| **Isolated Build Copy (`gate --isolated` / `--workdir`)** | Copies source (skipping heavy caches `target/`, `.next/`, `.venv/`, etc.) into a fresh temp dir or verified empty `--workdir`. Never deletes non-empty user directories or source ancestors. | By default symlinks `node_modules` for speed (pass `--no-symlink-node-modules` to avoid linking back to source). This isolates build artifacts, not malicious processes - use containers for untrusted code. |
 | **Read-Only Review Copy (`verify-env prepare-ro` / `run-ro`)** | Copies source without `node_modules` links, marks with `.orch-kit-ro-view`, and applies POSIX `chmod 0444/0555`. `verify-env cleanup` refuses directories without that marker. | Best-effort POSIX write protection for non-root Linux/macOS users. Does **not** block UID 0 (root), Windows directory writes, or network access. Use container `:ro` bind mounts or OS sandboxes for hard enforcement. |
 | **Signed Merge Evidence (`--sign-evidence` + `--verify-evidence --require-signature`)** | Strips signing secrets from child check environments, supports post-execution signing (`--sign-evidence`), verifies commit SHA, required check IDs, `pinnedCommands`, and constant-time HMAC-SHA256 signatures. Never fabricates a fallback key when the env var is absent. | In `.github/workflows/ci.yml`, untrusted PR execution (`verify` job, zero secrets) is separated from evidence verification & signing (`sign-and-verify` job, trusted base-branch VM only). Note that `pinnedCommands` fixes command strings (e.g., `npm test`) while scripts live in the checked-out repo; full merge protection still requires GitHub branch Rulesets, Code Owners, and protecting `ORCH_KIT_SIGNING_KEY`. |
 | **Change Scope (`gate --diff-scope`)** | Reads NUL-delimited UTF-8 git output (`-z`, `--no-renames`, Unicode NFC) so non-ASCII/quoted/renamed paths never bypass `forbiddenPaths`. Explicit CI mode (`--base-ref` + `--head-ref`) checks `base...head`; local mode unions committed + working-tree changes; invalid refs fail closed. | Requires a git repository unless explicit `--changed-files` are provided. |
